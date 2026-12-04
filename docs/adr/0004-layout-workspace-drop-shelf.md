@@ -9,8 +9,8 @@
 | Jendela selalu di atas? | `WindowKind::PopUp` → `NSPanel` non-activating, level `NSPopUpWindowLevel` (101), `CanJoinAllSpaces \| FullScreenAuxiliary`. `WindowKind::Floating` ternyata level **normal**, jadi tidak dipakai. | `src/platform/mac/window.rs` ±L620, ±L779–810 |
 | Terima drop dari aplikasi lain? | Ya. Semua jendela `registerForDraggedTypes: NSFilenamesPboardType`; tersedia sebagai `on_drop::<ExternalPaths>` + `drag_over::<ExternalPaths>`. | window.rs ±L672, `src/interactive.rs` `ExternalPaths` |
 | Drop ke elemen bertingkat? | Elemen ter-hover terdalam menang (`active_drag.take()` + `stop_propagation` di fase bubble). Baris folder > panel. | `src/elements/div.rs` ±L2085 |
-| Drag file keluar ke aplikasi lain? | **Tidak** ada di GPUI. Dibuat di `fileos-platform::macos::drag` dengan `NSView::beginDraggingSessionWithItems:event:source:` pada NSView dari `raw-window-handle` 0.6 dan sumber `NSDraggingSource` buatan sendiri (`define_class!`). | objc2-app-kit 0.3.2 `NSView.rs`, `NSDraggingItem.rs` |
-| Drag dari FileOS diterima FileOS sendiri? | Ya: item `NSURL` di pasteboard terbaca sebagai `NSFilenamesPboardType` (diuji otomatis: `file_urls_are_readable_as_filenames`). Satu mekanisme untuk drag internal & eksternal. | test di `drag.rs` |
+| Drag file keluar ke aplikasi lain? | **Tidak** ada di GPUI. Dibuat di `digidaw-finder-platform::macos::drag` dengan `NSView::beginDraggingSessionWithItems:event:source:` pada NSView dari `raw-window-handle` 0.6 dan sumber `NSDraggingSource` buatan sendiri (`define_class!`). | objc2-app-kit 0.3.2 `NSView.rs`, `NSDraggingItem.rs` |
+| Drag dari Digidaw Finder diterima Digidaw Finder sendiri? | Ya: item `NSURL` di pasteboard terbaca sebagai `NSFilenamesPboardType` (diuji otomatis: `file_urls_are_readable_as_filenames`). Satu mekanisme untuk drag internal & eksternal. | test di `drag.rs` |
 
 ## Keputusan
 - **Layout**: `LayoutKind` {Single, Columns2, Rows2, Columns3, Grid4}, maksimal 4 panel. Panel baru
@@ -27,7 +27,7 @@
 - **Volume**: `/Volumes` dibaca ulang tiap 3 detik di pool I/O (satu `read_dir` kecil). Lebih
   sederhana dan andal daripada observer `NSWorkspaceDidMountNotification`; latensi 3 detik dapat
   diterima. Panel yang menampilkan volume yang dilepas dimuat ulang (menampilkan error yang jelas).
-- **Drop**: default **Copy**, tahan ⌘ untuk **Move**. Sumber drag FileOS hanya menawarkan
+- **Drop**: default **Copy**, tahan ⌘ untuk **Move**. Sumber drag Digidaw Finder hanya menawarkan
   Copy/Generic ke aplikasi lain, sehingga aplikasi lain tidak bisa memindahkan (menghapus) file asli
   diam-diam. Semua drop lewat `FileOp` sehingga bisa di-undo.
 - **Drop Shelf**: jendela `PopUp` 230×420 di tepi kanan layar utama, tanpa titlebar (header untuk

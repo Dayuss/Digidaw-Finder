@@ -4,15 +4,15 @@
 - Tanggal: 2026-12-04
 
 ## Keputusan
-- **Platform** (`fileos-platform::macos::iphone`): `ICDeviceBrowser` (kamera lokal) + satu kelas
-  delegate `FileOSDeviceDelegate` (`define_class!`) yang mengimplementasikan semua metode *wajib*
+- **Platform** (`digidaw-finder-platform::macos::iphone`): `ICDeviceBrowser` (kamera lokal) + satu kelas
+  delegate `DigidawFinderDeviceDelegate` (`define_class!`) yang mengimplementasikan semua metode *wajib*
   ICDeviceBrowserDelegate, ICDeviceDelegate, dan ICCameraDeviceDelegate; metode wajib yang hilang
   membuat aplikasi crash saat perangkat dicolok. Thumbnail & metadata dimatikan
   (`shouldGet… → false`). Unduhan lewat
   `requestDownloadFile:options:downloadDelegate:didDownloadSelector:contextInfo:` dengan
   `ICDownloadsDirectoryURL` + `ICSaveAsFilename`; `contextInfo` = id perangkat (32 bit atas) +
   indeks file. Semua callback di main thread → closure → channel → `MainView`.
-- **Core** (`fileos_core::device_import`, teruji): rencana tujuan (subfolder `YYYY-MM` dari tanggal
+- **Core** (`digidaw_finder_core::device_import`, teruji): rencana tujuan (subfolder `YYYY-MM` dari tanggal
   pengambilan, `Undated` jika tidak ada), lewati file yang sudah diimpor (nama + ukuran sama), nama
   bentrok diberi nomor seperti Finder, nama dari perangkat disanitasi (tanpa `/`, `:`, titik di
   depan). Catatan undo = `Batch` (folder yang dibuat + `Copied`); undo membuang hasil ke Trash,

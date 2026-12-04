@@ -12,8 +12,8 @@ kolom ukuran/tanggal/jenis bergeser mengikuti panjang nama dan tidak sejajar den
 Redesign penuh (app scope) dengan tema **Console** dari Hallmark: alat yang dipakai orang teliti,
 bukan dashboard berkilau.
 
-- **Token** di `fileos-ui/src/theme.rs` (satu-satunya tempat warna/font). Gelap = *graphite*,
-  terang = *paper*; mengikuti tampilan sistem. Override QA: `FILEOS_APPEARANCE=light|dark`.
+- **Token** di `digidaw-finder-ui/src/theme.rs` (satu-satunya tempat warna/font). Gelap = *graphite*,
+  terang = *paper*; mengikuti tampilan sistem. Override QA: `DIGIDAW_FINDER_APPEARANCE=light|dark`.
 - **Makna warna**: amber = orang (aksi utama, seleksi, item aktif); cool/biru = instrumen (ukuran,
   status git, batang penggunaan); ok/bad hanya untuk status. Tidak boleh ditukar.
 - **Permukaan**: tiga tingkat terang (sidebar/sumur < dasar < panel) dipisah garis 1px; tanpa
@@ -27,7 +27,7 @@ bukan dashboard berkilau.
 - **Kunci keyboard** ditampilkan sebagai chip (`widgets::kbd`), bukan teks bertitik tengah.
 
 ## Hook pengembangan
-`FILEOS_VIEW=browser|downloads|clean|about|dev|installed|bookmarks|search` membuka halaman itu
+`DIGIDAW_FINDER_VIEW=browser|downloads|clean|about|dev|installed|bookmarks|search` membuka halaman itu
 saat start, untuk screenshot/QA. Tidak mengubah config.
 
 ## Belum dicakup

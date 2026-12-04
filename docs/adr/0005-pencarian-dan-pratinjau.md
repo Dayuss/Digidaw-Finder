@@ -37,7 +37,7 @@ PDF yang dibuat di test.
 ## Thumbnail & info folder (design previews)
 - Baris file gambar/video/PDF/dokumen menampilkan thumbnail Quick Look 32 pt@2x, maksimal 6
   permintaan berjalan (LIFO agar baris yang baru terlihat didahulukan). Cache memori (≤ 4000) +
-  disk `~/Library/Caches/FileOS/thumbs/<hash path+mtime+ukuran>.png`.
+  disk `~/Library/Caches/DigidawFinder/thumbs/<hash path+mtime+ukuran>.png`.
 - Kolom ukuran untuk folder menampilkan jumlah item (read_dir, murah); ukuran rekursif hanya di
   Peek agar tidak memindai folder besar tanpa diminta.
 - Pool terpisah (`Services::previews`) agar Quick Look tidak menahan scan folder.

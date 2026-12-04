@@ -15,7 +15,7 @@ setelah navigasi/⌘R.
 
 ## Buka di terminal/editor
 `config.open_tools`: `program` (path absolut) + `args` terpisah, `{path}` diganti path folder
-sebagai **satu** argumen utuh. Dijalankan dengan `Command` tanpa shell (`fileos_index::launch`):
+sebagai **satu** argumen utuh. Dijalankan dengan `Command` tanpa shell (`digidaw_finder_index::launch`):
 program yang selesai < 3 s dengan status gagal dilaporkan beserta baris pertama stderr (mis.
 `open -a` untuk aplikasi yang tidak ada); program yang terus berjalan dibiarkan dan dipanen di
 thread terpisah. Target: folder tunggal yang terpilih, selain itu folder panel aktif; di halaman
@@ -40,7 +40,7 @@ ada (jika tidak, ia membuka dialog instalasi). Batas waktu 30 s per perintah, ta
 `HOMEBREW_NO_AUTO_UPDATE`. Pengelola yang tidak ada/gagal → catatan, bukan error.
 Analisis: duplikat lintas pengelola (nama dinormalkan: huruf kecil, `_`→`-`, tanpa scope npm) dan
 "tidak dijalankan ≥ 180 hari" dari atime biner (macOS memperbarui atime secara malas → ditampilkan
-sebagai petunjuk). Halaman hanya membaca; FileOS tidak memasang/menghapus paket.
+sebagai petunjuk). Halaman hanya membaca; Digidaw Finder tidak memasang/menghapus paket.
 Diukur: 59 paket dalam 2,2 s.
 
 ## Markdown
@@ -64,9 +64,9 @@ Diukur: 59 paket dalam 2,2 s.
 - Model di config: koleksi bernama berisi tautan (`url`, `title`, `description`, `image_url`,
   `fetched_at`). URL dinormalkan (`example.com` → `https://example.com`); skema selain http(s)
   ditolak; duplikat dalam satu koleksi ditolak.
-- Pratinjau (`fileos_index::web`, `ureq`): batas waktu 10 s, maks 5 redirect, HTML dibaca maks
+- Pratinjau (`digidaw_finder_index::web`, `ureq`): batas waktu 10 s, maks 5 redirect, HTML dibaca maks
   512 KB (cukup untuk `<head>`); og:title/twitter:title → `<title>`, og:description →
   meta description, og:image (URL relatif diselesaikan terhadap URL akhir). Teks dipotong 300
   karakter. Diambil sekali per URL (`fetched_at`), bisa diulang manual (↻). Gagal → data lama tetap.
-- Gambar: hanya png/jpeg/gif/webp, maks 5 MB, ke `~/Library/Caches/FileOS/bookmarks/<blake3>`
+- Gambar: hanya png/jpeg/gif/webp, maks 5 MB, ke `~/Library/Caches/DigidawFinder/bookmarks/<blake3>`
   (tulis `.part` lalu rename). Tidak ada data pengguna yang dikirim selain permintaan GET ke URL itu.

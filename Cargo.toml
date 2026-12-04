@@ -9,10 +9,10 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [workspace.dependencies]
-fileos-core = { path = "crates/fileos-core" }
-fileos-index = { path = "crates/fileos-index" }
-fileos-platform = { path = "crates/fileos-platform" }
-fileos-ui = { path = "crates/fileos-ui" }
+digidaw-finder-core = { path = "crates/digidaw-finder-core" }
+digidaw-finder-index = { path = "crates/digidaw-finder-index" }
+digidaw-finder-platform = { path = "crates/digidaw-finder-platform" }
+digidaw-finder-ui = { path = "crates/digidaw-finder-ui" }
 
 # GPUI di-pin eksak: API pre-1.0 sering berubah (lihat docs/adr/0002-gpui.md).
 # runtime_shaders: shader Metal dikompilasi saat runtime karena Xcode penuh tidak terpasang.

@@ -4,7 +4,7 @@
 - Tanggal: 2026-12-04
 
 ## Keputusan
-Satu halaman baca-saja (`fileos_index::agents`, `fileos-ui/src/agents_ui.rs`) dengan empat bagian:
+Satu halaman baca-saja (`digidaw_finder_index::agents`, `digidaw-finder-ui/src/agents_ui.rs`) dengan empat bagian:
 
 | Bagian | Sumber |
 |---|---|

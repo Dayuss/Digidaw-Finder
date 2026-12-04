@@ -3,7 +3,7 @@
 - Status: Diterima
 - Tanggal: 2026-12-03
 
-## Duplikat (`fileos-index::dupes`)
+## Duplikat (`digidaw-finder-index::dupes`)
 Bertahap agar hanya kandidat yang dibaca: kelompok ukuran → hash parsial blake3 (ukuran + 64 KB
 awal + 64 KB akhir) → hash penuh (hanya file > 128 KB; yang lebih kecil sudah terbaca utuh).
 File kosong dan hard link ke inode yang sama diabaikan (bukan pemborosan ruang). Elemen pertama
@@ -26,7 +26,7 @@ tiap kelompok = file terlama = "asli". Paralel (rayon) dan bisa dibatalkan.
   Tidak dipilih otomatis.
 - Setiap saran wajib punya `reason`. Path yang muncul di dua saran hanya dibuang sekali.
 - Semua lewat `FileOp::Trash` → bisa di-undo; UI menjelaskan ruang baru kosong setelah Trash
-  dikosongkan. FileOS tidak pernah mengosongkan Trash.
+  dikosongkan. Digidaw Finder tidak pernah mengosongkan Trash.
 - Diukur di Mac pengembang: 12 saran dalam 4,8 s, folder terbesar dalam 8 s (release, pool I/O).
 
 ## Full Disk Access
@@ -35,9 +35,9 @@ Tidak ada API untuk meminta izin ini. Deteksi = mencoba membuka
 tampil dengan `paths` kosong (tidak bisa dipilih) dan banner berisi tombol ke
 `x-apple.systempreferences:…Privacy_AllFiles`. Banner hanya muncul di Smart Clean dan hanya jika ada
 saran yang membutuhkannya. Catatan: saat dijalankan dari Terminal (`cargo run`), izin berlaku
-untuk aplikasi Terminal, bukan FileOS.
+untuk aplikasi Terminal, bukan Digidaw Finder.
 
-## About This Mac (`fileos-platform::system`)
+## About This Mac (`digidaw-finder-platform::system`)
 | Data | Sumber |
 |---|---|
 | Model, chip | `sysctlbyname("hw.model" / "machdep.cpu.brand_string")` |

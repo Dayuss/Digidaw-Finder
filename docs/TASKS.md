@@ -1,4 +1,4 @@
-# FileOS — Daftar Task
+# Digidaw Finder — Daftar Task
 
 Format: `[ID] Judul` — deskripsi singkat. **Selesai jika:** kriteria yang bisa dicek. `dep:` = task yang harus selesai dulu.
 Setiap tahap ditutup dengan task "Milestone": `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `cargo run`, dan ringkasan status.
@@ -11,16 +11,16 @@ Setiap tahap ditutup dengan task "Milestone": `cargo fmt`, `cargo clippy -- -D w
   **Selesai jika:** `cargo --version` jalan.
 - [x] **T0.2 Cek versi & API GPUI** — `cargo info gpui`, baca `examples/` di source crate (hello_world, uniform_list, input, window). Tulis temuan API (App, Window, Entity, Render, actions!, KeyBinding, uniform_list, appearance) di `docs/adr/0002-gpui.md`.
   **Selesai jika:** versi di-pin eksak dan catatan API ada. dep: T0.1
-- [x] **T0.3 Workspace Cargo** — root `Cargo.toml` (workspace, edition 2024, `[workspace.dependencies]`), 5 crate: `fileos-core`, `fileos-index`, `fileos-platform`, `fileos-ui`, `fileos-app`. `rustfmt.toml`, `.gitignore`.
+- [x] **T0.3 Workspace Cargo** — root `Cargo.toml` (workspace, edition 2024, `[workspace.dependencies]`), 5 crate: `digidaw-finder-core`, `digidaw-finder-index`, `digidaw-finder-platform`, `digidaw-finder-ui`, `digidaw-finder-app`. `rustfmt.toml`, `.gitignore`.
   **Selesai jika:** `cargo build` lulus untuk crate kosong. dep: T0.1
-- [x] **T0.4 Hello window GPUI** — `fileos-app` membuka satu jendela kosong dengan `runtime_shaders` (tanpa Xcode).
+- [x] **T0.4 Hello window GPUI** — `digidaw-finder-app` membuka satu jendela kosong dengan `runtime_shaders` (tanpa Xcode).
   **Selesai jika:** `cargo run` menampilkan jendela. dep: T0.2, T0.3
 - [x] **T0.5 ADR 0001 arsitektur** — struktur crate, aturan dependensi (core tanpa UI), model action/message, strategi error (`thiserror` di lib, `anyhow` di app).
   **Selesai jika:** file ADR ada.
 
 ## Tahap 1: Inti file manager
 
-### Core (`fileos-core`)
+### Core (`digidaw-finder-core`)
 - [x] **T1.1 Model data** — `FsNode` (path, nama, ukuran, mtime, kind, is_dir, hidden), `FileKind` dari ekstensi/UTI sederhana, tipe error `CoreError`.
   **Selesai jika:** unit test konstruksi dari `std::fs::Metadata`.
 - [x] **T1.2 Listing folder** — `list_dir(path) -> Vec<FsNode>`, abaikan entri rusak (catat, jangan panic), opsi tampilkan file tersembunyi.
@@ -36,20 +36,20 @@ Setiap tahap ditutup dengan task "Milestone": `cargo fmt`, `cargo clippy -- -D w
 - [x] **T1.7 Navigasi history** — `History` back/forward per panel.
   **Selesai jika:** unit test.
 
-### Platform (`fileos-platform`)
+### Platform (`digidaw-finder-platform`)
 - [x] **T1.8 Trash macOS** — `NSFileManager trashItemAtURL:resultingItemURL:error:` via `objc2-foundation`; mengembalikan URL hasil untuk undo.
   **Selesai jika:** test (macOS-only) memindahkan file tempdir ke Trash lalu memulihkannya. dep: T1.4
 
-### Index (`fileos-index`)
+### Index (`digidaw-finder-index`)
 - [x] **T1.9 Scan async** — listing folder di thread pool (rayon), hasil dikirim ke UI via channel; mendukung pembatalan (generation id).
   **Selesai jika:** test listing 10.000 file < target waktu; pembatalan teruji. dep: T1.2
 - [x] **T1.10 Watcher** — `notify` (FSEvents) untuk folder aktif, debounce, memicu refresh panel.
   **Selesai jika:** test manual: buat file dari Terminal → muncul di panel. dep: T1.9
 
-### UI (`fileos-ui`) & App (`fileos-app`)
+### UI (`digidaw-finder-ui`) & App (`digidaw-finder-app`)
 - [x] **T1.11 State & action** — `AppState`, enum action (Navigate, Copy, Move, Rename, Mkdir, Trash, Undo, Redo, Sort, FocusPane…), satu titik dispatch.
   **Selesai jika:** reducer teruji tanpa UI. dep: T1.6
-- [ ] **T1.12 Tema** — palet terang/gelap, ikut `window.appearance()` sistem dan bereaksi saat berubah. _(kedua varian diverifikasi lewat screenshot dengan `FILEOS_APPEARANCE`; tinggal cek reaksi saat mode diganti di System Settings)_
+- [ ] **T1.12 Tema** — palet terang/gelap, ikut `window.appearance()` sistem dan bereaksi saat berubah. _(kedua varian diverifikasi lewat screenshot dengan `DIGIDAW_FINDER_APPEARANCE`; tinggal cek reaksi saat mode diganti di System Settings)_
   **Selesai jika:** ganti mode di System Settings → app ikut. dep: T0.4
 - [x] **T1.13 File list view** — `uniform_list` virtual, kolom nama/ukuran/tanggal/jenis, header bisa diklik untuk sort, seleksi (klik, Shift, Cmd).
   **Selesai jika:** folder 10.000 file scroll mulus (diukur). dep: T1.9, T1.3
@@ -61,11 +61,15 @@ Setiap tahap ditutup dengan task "Milestone": `cargo fmt`, `cargo clippy -- -D w
 - [x] **T1.18 Modal & input** — komponen modal: rename (inline/modal), folder baru, konfirmasi, toast error/undo. dep: T0.2
 - [x] **T1.19 Shortcut operasi** — F5 copy ke panel lain, F6 move ke panel lain, Cmd+Backspace trash, Enter/F2 rename, Cmd+Shift+N folder baru, Cmd+Z / Cmd+Shift+Z.
   **Selesai jika:** tiap shortcut menjalankan action + bisa di-undo. dep: T1.11, T1.18
-- [x] **T1.20 Config** — serde + TOML di `~/Library/Application Support/FileOS/config.toml`; load/save aman (atomic write, default jika rusak).
+- [x] **T1.20 Config** — serde + TOML di `~/Library/Application Support/DigidawFinder/config.toml`; load/save aman (atomic write, default jika rusak).
   **Selesai jika:** test round-trip & file rusak.
 - [x] **T1.21 Stub Cmd+K & Space** — pasang keybinding dan modal placeholder (fitur penuh di Tahap 3).
 - [ ] **T1.22 Uji performa** — script membuat folder 10.000 & 50.000 file; ukur waktu listing dan cek scroll; catat hasil. _(scan terukur: 10k = 76 ms, 50k = 370 ms, release; folder 50k tampil + seleksi multi-baris terverifikasi lewat screenshot; kehalusan scroll belum bisa diukur dari screenshot)_
 - [x] **T1.23 Mode tampilan** — per panel, seperti Finder: Icons ⌘1 (grid thumbnail, virtual per baris, nama dipendekkan di tengah), List ⌘2, Columns ⌘3 (induk · folder · isi folder terpilih atau pratinjau file; ← naik, → masuk), Gallery ⌘4 (pratinjau besar via mesin Peek + filmstrip); tombol toolbar & menu View; disimpan di config (`pane_modes`). Thumbnail dinaikkan ke 64pt. _(teruji: reducer & mode tersimpan; screenshot keempat mode)_
+- [x] **T1.24 Copy, Cut, Paste** — ⌘C / ⌘X / ⌘V (juga Ctrl+C / Ctrl+X / Ctrl+V) di daftar file; ⌥⌘V = pindahkan ke sini. Salinan ditulis ke clipboard sistem sebagai URL file, jadi bisa ditempel di Finder dan file yang disalin di Finder bisa ditempel di Digidaw Finder. Cut memindahkan saat ditempel (item yang di-cut tampil redup), tempel di folder yang sama ditolak; semuanya lewat operasi biasa, jadi bisa di-undo. Juga ada di menu Edit. _(teruji: reducer, round-trip NSPasteboard pada pasteboard terpisah)_
+- [x] **T1.25 Bandingkan & sinkronkan folder** — ⇧⌘C / tombol toolbar: bandingkan dua panel secara rekursif (hanya kiri/kanan, lebih baru, isi berbeda via blake3, file vs folder, identik; toleransi waktu 2 detik). Preset arah (dua arah, kiri→kanan, kanan→kiri) dan arah per baris; sinkronisasi menyalin, file yang diganti masuk Trash, satu langkah undo. Lihat ADR 0011. _(teruji: klasifikasi, rencana, walk di tempdir, sync + undo di tempdir, reducer; screenshot halaman Compare)_
+- [x] **T1.26 Rename massal** — F2/Enter dengan banyak item: cari/ganti (teks/regex, match case), pola `{name}` `{n:3}` `{date}` `{ext}` `{folder}`, nomor awal, huruf besar/kecil; pratinjau langsung dengan deteksi bentrok; eksekusi dua tahap (aman untuk tukar nama), satu langkah undo. Lihat ADR 0011. _(teruji: aturan & bentrok, tukar nama + undo di tempdir, target sudah ada → kembali ke nama asli, reducer; screenshot pratinjau dan bentrok)_
+- [x] **T1.27 Tree di mode List** — seperti Finder: segitiga di setiap folder membuka isinya langsung di daftar (menjorok per level, sampai 32 level), → buka / masuk ke anak pertama, ← tutup / kembali ke induk; klik segitiga tidak mengubah seleksi. Isi folder dibaca async dan ikut dibaca ulang saat panel di-refresh; folder yang dibuka tetap diingat saat induknya ditutup, ikut pindah saat di-rename, dan dilupakan saat pindah folder. Sort berlaku per level; mode lain hanya menampilkan isi folder panel. Bentrok rename massal kini dihitung per folder (item bisa dari beberapa folder di tree). _(teruji: model tree, reducer keyboard & scan ulang, rename per folder; screenshot tree 2 level)_
 - [ ] **T1.M Milestone Tahap 1** — fmt/clippy/test/run lulus; ringkasan apa yang jalan & belum.
 
 ## Tahap 2: Organisasi dan layout
@@ -131,7 +135,7 @@ Setiap tahap ditutup dengan task "Milestone": `cargo fmt`, `cargo clippy -- -D w
 
 ## Desain
 
-- [x] **D1 Redesign UI (Hallmark · tema Console)** — token warna/font di `theme.rs` (graphite/paper), 52 ikon garis menggantikan emoji, nilai terukur dalam SF Mono, panel bergaris tipis, chip tombol keyboard; perbaikan kolom daftar file yang tidak sejajar. Lihat ADR 0008. _(diverifikasi lewat screenshot: semua halaman, mode terang, dua panel, Peek, Drop Shelf, modal rename/konfirmasi, pratinjau Markdown; hook QA `FILEOS_VIEW`/`FILEOS_DIR`/`FILEOS_FILE` tidak menyimpan config)_
+- [x] **D1 Redesign UI (Hallmark · tema Console)** — token warna/font di `theme.rs` (graphite/paper), 52 ikon garis menggantikan emoji, nilai terukur dalam SF Mono, panel bergaris tipis, chip tombol keyboard; perbaikan kolom daftar file yang tidak sejajar. Lihat ADR 0008. _(diverifikasi lewat screenshot: semua halaman, mode terang, dua panel, Peek, Drop Shelf, modal rename/konfirmasi, pratinjau Markdown; hook QA `DIGIDAW_FINDER_VIEW`/`DIGIDAW_FINDER_DIR`/`DIGIDAW_FINDER_FILE` tidak menyimpan config)_
 - [x] **D2 Toolbar ringkas** — 9 tombol ikon (4 mode tampilan + 5 layout) dan tombol file tersembunyi digabung menjadi dua dropdown: **View** (as Icons/List/Columns/Gallery + Show hidden files) dan **Layout** (5 susunan panel + layout tersimpan + Save current layout…); tiap item punya ikon, shortcut, dan ✓ pilihan aktif; klik di luar atau Esc menutup. _(screenshot: tertutup, menu View, menu Layout)_
 
 ## Tahap 6: Opsional (tunda sampai diminta)

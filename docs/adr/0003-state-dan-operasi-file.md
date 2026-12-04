@@ -3,13 +3,13 @@
 - Status: Diterima
 - Tanggal: 2026-12-03
 
-## 1. Reducer murni di `fileos-core`
+## 1. Reducer murni di `digidaw-finder-core`
 `AppState::update(Action) -> Vec<Effect>` (modul `state`) tidak melakukan I/O. `Workspace` di
-`fileos-ui` adalah shell: menerjemahkan action GPUI → `Action`, menjalankan `Effect` di pool rayon
+`digidaw-finder-ui` adalah shell: menerjemahkan action GPUI → `Action`, menjalankan `Effect` di pool rayon
 milik `Scanner`, lalu mengirim hasilnya kembali sebagai `Action::*Finished`.
 
 Ini menyimpang sedikit dari pembagian awal ("state global di `app/`") agar reducer bisa diuji
-tanpa GPUI. `fileos-app` sekarang hanya berisi wiring: config, layanan (Scanner, MacTrash), menu,
+tanpa GPUI. `digidaw-finder-app` sekarang hanya berisi wiring: config, layanan (Scanner, MacTrash), menu,
 dan jendela.
 
 - Selama operasi file atau undo berjalan (`busy`), operasi lain ditolak dengan pesan. Ini
