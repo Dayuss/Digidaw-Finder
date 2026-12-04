@@ -10,7 +10,8 @@ use fileos_ui::keymap::{
     EditMarkdown, GoBack, GoForward, GoUp, LayoutColumns2, LayoutColumns3, LayoutGrid4,
     LayoutRows2, LayoutSingle, MAX_TOOL_SHORTCUTS, MoveToOther, NewFolder, NewWorkspace, OpenTool1,
     OpenTool2, OpenTool3, OpenTool4, PinToShelf, Quit, Redo, Rename, SaveLayout, Search,
-    ShowBookmarks, ShowDevCaches, ShowInstalled, ToggleHidden, ToggleShelf, TrashSelected, Undo,
+    ShowAgents, ShowBookmarks, ShowDevCaches, ShowDevices, ShowInstalled, ToggleHidden,
+    ToggleShelf, TrashSelected, Undo,
 };
 use fileos_ui::{MainView, Services};
 use gpui::{
@@ -58,6 +59,7 @@ fn menus(tools: &[OpenTool]) -> Vec<Menu> {
                     MenuItem::separator(),
                     MenuItem::action("Developer Caches", ShowDevCaches),
                     MenuItem::action("Installed Tools", ShowInstalled),
+                    MenuItem::action("AI Agents", ShowAgents),
                     MenuItem::action("Bookmarks", ShowBookmarks),
                 ])
                 .collect(),
@@ -91,6 +93,8 @@ fn menus(tools: &[OpenTool]) -> Vec<Menu> {
                 MenuItem::action("Pin Folder to Shelf", PinToShelf),
                 MenuItem::separator(),
                 MenuItem::action("New Workspace…", NewWorkspace),
+                MenuItem::separator(),
+                MenuItem::action("iPhone & Cameras", ShowDevices),
             ],
         },
         Menu {

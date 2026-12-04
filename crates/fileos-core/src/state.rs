@@ -81,6 +81,10 @@ pub enum View {
     Bookmarks,
     /// Penampil/penyunting Markdown untuk `AppState::markdown`.
     Markdown,
+    /// Proyek dengan konfigurasi agent, server MCP, pemakaian token, server lokal.
+    Agents,
+    /// iPhone & kamera: daftar media dan impor.
+    Devices,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -396,6 +400,18 @@ pub enum Action {
     SelectAllDevCaches(bool),
     BeginCleanDevCaches,
     ShowInstalled,
+    ShowAgents,
+    ShowDevices,
+    /// Impor dari perangkat dimulai (operasi lain ditolak sampai selesai).
+    BeginImport {
+        label: String,
+    },
+    ImportFinished {
+        record: Option<UndoRecord>,
+        imported: usize,
+        skipped: usize,
+        errors: Vec<String>,
+    },
     ShowBookmarks,
     SelectCollection(usize),
     BeginNewCollection,
@@ -515,6 +531,9 @@ pub enum Effect {
     },
     ScanDevCaches,
     LoadInstalled,
+    LoadAgents,
+    /// Mulai mencari iPhone/kamera (sekali; tetap aktif setelahnya).
+    WatchDevices,
     FetchLinkPreview {
         url: String,
     },
@@ -762,6 +781,7 @@ impl AppState {
                 | A::CleanScanned { .. }
                 | A::UsageScanned(_)
                 | A::DevCachesScanned(_)
+                | A::ImportFinished { .. }
                 | A::LinkPreviewFetched { .. }
         );
         if self.focus_modal_open() && !modal_safe {
@@ -2694,5 +2714,58 @@ mod tests {
         s.update(Action::CloseModal);
         assert_eq!(s.view, View::Browser);
         assert!(is_markdown(Path::new("a.MARKDOWN")) && !is_markdown(Path::new("a.txt")));
+    }
+
+    #[test]
+    fn device_import_blocks_other_ops_and_undoes_as_one_step() {
+        let mut s = ready();
+        assert!(matches!(
+            s.update(Action::ShowDevices)[..],
+            [Effect::WatchDevices]
+        ));
+        assert_eq!(s.view, View::Devices);
+        assert!(
+            s.update(Action::BeginImport {
+                label: "Importing from iPhone…".into()
+            })
+            .is_empty()
+        );
+        // Operasi file lain ditolak selama impor.
+        s.update(Action::ShowBrowser);
+        select(&mut s, 1);
+        let fx = s.update(Action::TrashSelected);
+        assert!(!fx.iter().any(|e| matches!(e, Effect::Run(_))));
+        // Impor kedua juga ditolak.
+        s.update(Action::BeginImport {
+            label: "again".into(),
+        });
+        assert_eq!(s.busy.as_deref(), Some("Importing from iPhone…"));
+
+        let record = crate::import_record(vec![], vec!["/b/IMG_1.HEIC".into()], "iPhone");
+        let fx = s.update(Action::ImportFinished {
+            record,
+            imported: 1,
+            skipped: 2,
+            errors: vec!["IMG_9.MOV: device disconnected".into()],
+        });
+        assert!(s.busy.is_none());
+        assert_eq!(s.undo.undo_label(), Some("Import 1 item from iPhone"));
+        assert!(s.notices.iter().any(|n| n.text.contains("skipped 2")));
+        assert!(s.notices.iter().any(|n| n.kind == NoticeKind::Error));
+        assert!(fx.iter().any(|e| matches!(e, Effect::Scan { .. })));
+    }
+
+    #[test]
+    fn agents_page_loads_each_time_it_opens() {
+        let mut s = ready();
+        assert!(matches!(
+            s.update(Action::ShowAgents)[..],
+            [Effect::LoadAgents]
+        ));
+        assert_eq!(s.view, View::Agents);
+        // Aksi panel tidak berlaku di halaman ini; Escape kembali ke browser.
+        assert!(s.update(Action::TrashSelected).is_empty());
+        s.update(Action::CloseModal);
+        assert_eq!(s.view, View::Browser);
     }
 }

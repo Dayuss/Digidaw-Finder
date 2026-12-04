@@ -62,6 +62,49 @@ impl AppState {
                 self.view = View::Installed;
                 vec![Effect::LoadInstalled]
             }
+            A::ShowDevices => {
+                self.view = View::Devices;
+                vec![Effect::WatchDevices]
+            }
+            A::BeginImport { label } => {
+                if let Some(busy) = &self.busy {
+                    let msg = format!("Please wait: {busy}");
+                    return Ok(vec![self.notice(NoticeKind::Info, msg)]);
+                }
+                self.busy = Some(label);
+                Vec::new()
+            }
+            A::ImportFinished {
+                record,
+                imported,
+                skipped,
+                errors,
+            } => {
+                self.busy = None;
+                let mut fx = Vec::new();
+                if let Some(record) = record {
+                    self.select_results(&record);
+                    self.undo.push(record);
+                }
+                let mut msg = match imported {
+                    1 => "Imported 1 item".to_string(),
+                    n => format!("Imported {n} items"),
+                };
+                if skipped > 0 {
+                    msg.push_str(&format!(", skipped {skipped} already imported"));
+                }
+                if imported > 0 {
+                    msg.push_str(". ⌘Z moves them to the Trash.");
+                }
+                fx.push(self.notice(NoticeKind::Info, msg));
+                fx.extend(self.error_notices(&errors));
+                fx.extend(self.reload_all());
+                fx
+            }
+            A::ShowAgents => {
+                self.view = View::Agents;
+                vec![Effect::LoadAgents]
+            }
             // ---- bookmark ----
             A::ShowBookmarks => {
                 self.view = View::Bookmarks;

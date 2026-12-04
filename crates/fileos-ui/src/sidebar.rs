@@ -359,6 +359,15 @@ impl MainView {
                 theme,
                 cx,
             ))
+            .child(self.tool_item(
+                "tool-devices",
+                Icon::Phone,
+                "iPhone & Cameras",
+                View::Devices,
+                Action::ShowDevices,
+                theme,
+                cx,
+            ))
             .child(self.section("Developer", None, theme, cx))
             .child(self.tool_item(
                 "tool-dev-caches",
@@ -375,6 +384,15 @@ impl MainView {
                 "Installed Tools",
                 View::Installed,
                 Action::ShowInstalled,
+                theme,
+                cx,
+            ))
+            .child(self.tool_item(
+                "tool-agents",
+                Icon::Nodes,
+                "AI Agents",
+                View::Agents,
+                Action::ShowAgents,
                 theme,
                 cx,
             ))

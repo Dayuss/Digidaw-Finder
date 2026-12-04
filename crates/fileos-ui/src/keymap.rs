@@ -61,6 +61,8 @@ actions!(
         SaveDocument,
         ShowDevCaches,
         ShowInstalled,
+        ShowAgents,
+        ShowDevices,
         ShowBookmarks,
     ]
 );

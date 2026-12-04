@@ -52,6 +52,21 @@ pub fn date(time: Option<SystemTime>) -> String {
     }
 }
 
+/// Jumlah ringkas untuk angka besar: 950, 12.4K, 224.6M, 1.2B.
+pub fn count(n: u64) -> String {
+    let (v, unit) = match n {
+        0..1_000 => return n.to_string(),
+        1_000..1_000_000 => (n as f64 / 1e3, "K"),
+        1_000_000..1_000_000_000 => (n as f64 / 1e6, "M"),
+        _ => (n as f64 / 1e9, "B"),
+    };
+    if v < 100.0 {
+        format!("{v:.1}{unit}")
+    } else {
+        format!("{v:.0}{unit}")
+    }
+}
+
 /// Ikon per jenis file.
 pub fn kind_icon(kind: FileKind) -> Icon {
     match kind {
@@ -76,6 +91,15 @@ pub fn kind_icon(kind: FileKind) -> Icon {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn counts() {
+        assert_eq!(count(0), "0");
+        assert_eq!(count(999), "999");
+        assert_eq!(count(12_400), "12.4K");
+        assert_eq!(count(224_552_999), "225M");
+        assert_eq!(count(1_250_000_000), "1.2B");
+    }
 
     #[test]
     fn sizes() {

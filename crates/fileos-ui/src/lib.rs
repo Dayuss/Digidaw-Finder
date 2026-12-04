@@ -1,7 +1,9 @@
 //! Komponen GPUI FileOS.
 
+mod agents_ui;
 mod cleanup_ui;
 mod dev_ui;
+mod devices_ui;
 pub mod format;
 mod home;
 pub mod icons;

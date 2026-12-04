@@ -82,6 +82,9 @@ pub struct MainView {
     pub(crate) md: Option<crate::markdown_view::MdDoc>,
     /// Fokuskan editor/halaman Markdown pada render berikutnya.
     pub(crate) md_focus_pending: bool,
+    pub(crate) agents: Option<fileos_index::AgentsReport>,
+    pub(crate) agents_loading: bool,
+    pub(crate) devices: crate::devices_ui::DevicesUi,
     _volume_poll: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
@@ -149,6 +152,9 @@ impl MainView {
             dev: crate::dev_ui::DevData::default(),
             md: None,
             md_focus_pending: false,
+            agents: None,
+            agents_loading: false,
+            devices: crate::devices_ui::DevicesUi::default(),
             _volume_poll: volume_poll,
             _subscriptions: vec![appearance, quit],
         };
@@ -188,6 +194,8 @@ impl MainView {
             "about" => vec![Action::ShowAboutMac],
             "dev" => vec![Action::ShowDevCaches],
             "installed" => vec![Action::ShowInstalled],
+            "agents" => vec![Action::ShowAgents],
+            "devices" => vec![Action::ShowDevices],
             "bookmarks" => vec![Action::ShowBookmarks],
             "search" => vec![Action::OpenSearch],
             "dual" => vec![
@@ -212,7 +220,11 @@ impl MainView {
         let later: Vec<Action> = match view.as_str() {
             "peek" => vec![
                 Action::MoveCursor {
-                    delta: 1,
+                    // `FILEOS_CURSOR`: geser kursor sebanyak ini dari awal (default 1).
+                    delta: std::env::var("FILEOS_CURSOR")
+                        .ok()
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(1),
                     extend: false,
                 },
                 Action::TogglePeek,
@@ -412,6 +424,8 @@ impl MainView {
             } => self.launch_effect(name, program, args, cx),
             Effect::ScanDevCaches => self.scan_dev_caches_effect(cx),
             Effect::LoadInstalled => self.load_installed_effect(cx),
+            Effect::LoadAgents => self.load_agents_effect(cx),
+            Effect::WatchDevices => self.watch_devices_effect(cx),
             Effect::FetchLinkPreview { url } => self.fetch_link_preview_effect(url, cx),
             Effect::LoadMarkdown(path) => self.load_markdown_effect(path, cx),
             Effect::PanesResized { count } => {
@@ -783,6 +797,8 @@ impl Render for MainView {
             EditMarkdown => Action::OpenMarkdownCursor,
             ShowDevCaches => Action::ShowDevCaches,
             ShowInstalled => Action::ShowInstalled,
+            ShowAgents => Action::ShowAgents,
+            ShowDevices => Action::ShowDevices,
             ShowBookmarks => Action::ShowBookmarks,
             SearchUp => Action::SearchMove(-1),
             SearchDown => Action::SearchMove(1),
@@ -802,6 +818,8 @@ impl Render for MainView {
             View::AboutMac => self.render_about(&theme, cx),
             View::DevCaches => self.render_dev_caches(&theme, cx),
             View::Installed => self.render_installed(&theme, cx),
+            View::Agents => self.render_agents(&theme, cx),
+            View::Devices => self.render_devices(&theme, cx),
             View::Bookmarks => self.render_bookmarks(&theme, cx),
             View::Markdown => self.render_markdown(&theme, window, cx),
             View::Browser => self.render_pane_grid(&theme, cx),

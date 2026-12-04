@@ -96,7 +96,7 @@ Setiap tahap ditutup dengan task "Milestone": `cargo fmt`, `cargo clippy -- -D w
 - [x] **T3.9 Thumbnail Quick Look** — QLThumbnailGenerator via FFI, cache thumbnail (memori + disk), dipakai di tampilan grid/list.
 - [x] **T3.10 Ukuran folder & jumlah item** — hitung async di rayon, cache, tampilkan di kolom ukuran/inspector.
 - [x] **T3.11 Home** — kolom pencarian, file terbaru (mtime/atime dari lokasi umum), widget sederhana (ruang disk, workspace).
-- [ ] **T3.M Milestone Tahap 3** _(fmt/clippy/test lulus; terverifikasi: palet ⌘K, Peek gambar, thumbnail, Home; tinggal: Peek PDF/teks)_
+- [x] **T3.M Milestone Tahap 3** _(fmt/clippy/test lulus; terverifikasi lewat screenshot: palet ⌘K, Peek gambar/teks/PDF, thumbnail, Home)_
 
 ## Tahap 4: Pembersihan dan informasi sistem
 
@@ -125,7 +125,7 @@ Setiap tahap ditutup dengan task "Milestone": `cargo fmt`, `cargo clippy -- -D w
 - [x] **T5.8 Bookmarks: model** — koleksi tautan, disimpan di config.
 - [x] **T5.9 Bookmarks: pratinjau** — ambil judul/deskripsi/og:image secara async (HTTP, timeout, batas ukuran), cache. dep: T5.8
 - [x] **T5.10 Bookmarks: UI** dep: T5.9
-- [ ] **T5.M Milestone Tahap 5** _(fmt/clippy/test lulus; terverifikasi: tombol Open in, Developer Caches, Installed Tools, Markdown Preview, Bookmarks kosong; tinggal: badge git di repo, konfirmasi + undo, mengetik di editor (IME, ⌘S), bookmark dengan pratinjau)_
+- [ ] **T5.M Milestone Tahap 5** _(fmt/clippy/test lulus; terverifikasi: badge git di repo, tombol Open in, Developer Caches, Installed Tools, Markdown Preview, Bookmarks kosong; tinggal: konfirmasi + undo, mengetik di editor (IME, ⌘S), bookmark dengan pratinjau)_
 
 ## Desain
 
@@ -133,9 +133,9 @@ Setiap tahap ditutup dengan task "Milestone": `cargo fmt`, `cargo clippy -- -D w
 
 ## Tahap 6: Opsional (tunda sampai diminta)
 
-- [ ] **T6.1 Spike iPhone** — ImageCaptureCore via objc2: deteksi perangkat, daftar media.
-- [ ] **T6.2 Impor iPhone** — impor foto/video ke folder tujuan dengan progres.
-- [ ] **T6.3 AI Agents** — deteksi proyek dengan konfigurasi agent/MCP, baca konfigurasi MCP server, penggunaan token (jika tercatat lokal), local server yang berjalan (port listening).
+- [ ] **T6.1 Spike iPhone** — ImageCaptureCore via objc2: deteksi perangkat, daftar media. _(kode selesai, ADR 0010; delegate terdaftar & jalur tanpa perangkat terverifikasi; tinggal uji dengan iPhone tersambung)_
+- [ ] **T6.2 Impor iPhone** — impor foto/video ke folder tujuan dengan progres. _(kode selesai: rencana per bulan, lewati yang sudah ada, progres, Stop, satu langkah undo — teruji unit; tinggal uji dengan iPhone tersambung)_
+- [x] **T6.3 AI Agents** — deteksi proyek dengan konfigurasi agent/MCP, baca konfigurasi MCP server, penggunaan token (jika tercatat lokal), local server yang berjalan (port listening). _(ADR 0009; terverifikasi lewat screenshot dengan server dev nyata)_
 
 ---
 

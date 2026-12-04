@@ -2,6 +2,7 @@
 //!
 //! Semua I/O berat berjalan di thread pool (rayon / walker paralel `ignore`), bukan di thread UI.
 
+mod agents;
 mod cancel;
 mod clean;
 mod content;
@@ -13,6 +14,11 @@ mod scan;
 mod watch;
 mod web;
 
+pub use agents::{
+    AGENT_MARKERS, AgentProject, AgentsReport, ListeningPort, McpServer, McpTransport, TokenUsage,
+    agent_markers, agents_report, claude_code_usage, find_agent_projects, listening_ports,
+    mcp_servers, parse_lsof_cwd, parse_lsof_listen, parse_mcp_servers,
+};
 pub use cancel::CancelToken;
 pub use clean::{CleanThresholds, LastUsed, collect_downloads, evaluate_clean, largest_folders};
 pub use content::{ContentHit, ContentLimits, is_binary, search_contents, search_file};

@@ -6,6 +6,8 @@ pub mod macos;
 #[cfg(target_os = "macos")]
 pub use macos::drag::{DragError, start_file_drag};
 #[cfg(target_os = "macos")]
+pub use macos::iphone::{DeviceBrowser, DeviceError, DeviceEvent};
+#[cfg(target_os = "macos")]
 pub use macos::preview::{PreviewError, pdf_page_count, quicklook_thumbnail, render_pdf_page};
 #[cfg(target_os = "macos")]
 #[cfg(target_os = "macos")]

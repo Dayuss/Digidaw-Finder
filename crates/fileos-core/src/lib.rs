@@ -4,6 +4,7 @@
 
 mod cleanup;
 mod config;
+mod device_import;
 mod error;
 mod history;
 mod layout;
@@ -27,6 +28,10 @@ pub use cleanup::{
 pub use config::{
     APP_DIR_NAME, Bookmark, BookmarkCollection, Config, LinkPreview, Loaded, OpenTool, SidebarItem,
     normalize_url, url_host,
+};
+pub use device_import::{
+    ImportOptions, ImportStep, MediaItem, MediaKind, SkipReason, import_record, month_folder,
+    plan_import,
 };
 pub use error::{CoreError, Result};
 pub use history::History;

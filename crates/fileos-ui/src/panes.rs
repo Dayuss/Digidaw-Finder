@@ -134,6 +134,8 @@ impl MainView {
             View::AboutMac => "About This Mac".to_string(),
             View::DevCaches => "Developer Caches".to_string(),
             View::Installed => "Installed Tools".to_string(),
+            View::Agents => "AI Agents".to_string(),
+            View::Devices => "iPhone & Cameras".to_string(),
             View::Bookmarks => "Bookmarks".to_string(),
             View::Markdown => "Markdown".to_string(),
             View::Browser => pane
