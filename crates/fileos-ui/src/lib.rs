@@ -20,6 +20,7 @@ mod sidebar;
 pub mod text_area;
 pub mod text_input;
 pub mod theme;
+mod views;
 mod widgets;
 mod workspace_page;
 

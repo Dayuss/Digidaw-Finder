@@ -64,6 +64,10 @@ actions!(
         ShowAgents,
         ShowDevices,
         ShowBookmarks,
+        ViewAsIcons,
+        ViewAsList,
+        ViewAsColumns,
+        ViewAsGallery,
     ]
 );
 
@@ -125,6 +129,10 @@ pub fn bindings() -> Vec<KeyBinding> {
         KeyBinding::new("down", SearchDown, m),
         KeyBinding::new("escape", Cancel, m),
         KeyBinding::new("cmd-shift-m", EditMarkdown, b),
+        KeyBinding::new("cmd-1", ViewAsIcons, b),
+        KeyBinding::new("cmd-2", ViewAsList, b),
+        KeyBinding::new("cmd-3", ViewAsColumns, b),
+        KeyBinding::new("cmd-4", ViewAsGallery, b),
         KeyBinding::new("cmd-s", SaveDocument, Some("MarkdownView")),
         KeyBinding::new("escape", Cancel, Some("MarkdownView")),
         KeyBinding::new("cmd-q", Quit, None),

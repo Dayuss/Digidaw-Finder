@@ -17,6 +17,30 @@ pub enum SelectMode {
     Extend,
 }
 
+/// Cara isi folder ditampilkan (seperti Finder: ⌘1–⌘4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ViewMode {
+    Icons,
+    #[default]
+    List,
+    Columns,
+    Gallery,
+}
+
+impl ViewMode {
+    pub const ALL: [ViewMode; 4] = [Self::Icons, Self::List, Self::Columns, Self::Gallery];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Icons => "as Icons",
+            Self::List => "as List",
+            Self::Columns => "as Columns",
+            Self::Gallery => "as Gallery",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LoadState {
     Loading,
@@ -36,6 +60,7 @@ pub struct PaneState {
     /// Path yang dipilih setelah listing berikutnya tiba (mis. folder asal setelah "Up").
     pending_select: Vec<PathBuf>,
     generation: u64,
+    mode: ViewMode,
 }
 
 impl PaneState {
@@ -50,7 +75,16 @@ impl PaneState {
             load: LoadState::Loading,
             pending_select: Vec::new(),
             generation: 0,
+            mode: ViewMode::default(),
         }
+    }
+
+    pub fn mode(&self) -> ViewMode {
+        self.mode
+    }
+
+    pub fn set_mode(&mut self, mode: ViewMode) {
+        self.mode = mode;
     }
 
     pub fn dir(&self) -> &Path {

@@ -65,6 +65,7 @@ Setiap tahap ditutup dengan task "Milestone": `cargo fmt`, `cargo clippy -- -D w
   **Selesai jika:** test round-trip & file rusak.
 - [x] **T1.21 Stub Cmd+K & Space** — pasang keybinding dan modal placeholder (fitur penuh di Tahap 3).
 - [ ] **T1.22 Uji performa** — script membuat folder 10.000 & 50.000 file; ukur waktu listing dan cek scroll; catat hasil. _(scan terukur: 10k = 76 ms, 50k = 370 ms, release; folder 50k tampil + seleksi multi-baris terverifikasi lewat screenshot; kehalusan scroll belum bisa diukur dari screenshot)_
+- [x] **T1.23 Mode tampilan** — per panel, seperti Finder: Icons ⌘1 (grid thumbnail, virtual per baris, nama dipendekkan di tengah), List ⌘2, Columns ⌘3 (induk · folder · isi folder terpilih atau pratinjau file; ← naik, → masuk), Gallery ⌘4 (pratinjau besar via mesin Peek + filmstrip); tombol toolbar & menu View; disimpan di config (`pane_modes`). Thumbnail dinaikkan ke 64pt. _(teruji: reducer & mode tersimpan; screenshot keempat mode)_
 - [ ] **T1.M Milestone Tahap 1** — fmt/clippy/test/run lulus; ringkasan apa yang jalan & belum.
 
 ## Tahap 2: Organisasi dan layout
@@ -80,6 +81,7 @@ Setiap tahap ditutup dengan task "Milestone": `cargo fmt`, `cargo clippy -- -D w
 - [x] **T2.8 Spike Drop Shelf** — cek apakah GPUI bisa membuat window kecil always-on-top (level floating) dan menerima drop eksternal; jika tidak, akses NSWindow via objc2. Tulis hasil di ADR.
 - [x] **T2.9 Drop Shelf** — window tepi layar berisi folder yang di-pin; drop file dari app lain → copy/move ke folder (undo-able). dep: T2.8
 - [x] **T2.10 Drag keluar ke aplikasi lain** — drag file dari panel ke Finder/app lain (NSPasteboard/NSDraggingSource via objc2).
+- [x] **T2.11 Eject volume** — tombol ⏏ di setiap volume sidebar (disk image, drive eksternal) via `NSWorkspace unmountAndEjectDeviceAtURL:error:` di thread latar; panel yang membuka volume pindah ke Home dulu; error "sedang dipakai" (OSStatus -47) diterjemahkan. _(teruji: reducer, eject disk image uji sungguhan, jalur gagal saat volume dipakai, screenshot sidebar)_
 - [ ] **T2.M Milestone Tahap 2** _(fmt/clippy/test lulus; terverifikasi: layout 2 panel, Drop Shelf — termasuk perbaikan crash saat dibuka; tinggal: drag keluar/masuk, badge iCloud)_
 
 ## Tahap 3: Pencarian dan pratinjau

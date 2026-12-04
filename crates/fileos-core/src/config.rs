@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::{CoreError, IoContext, Result};
 use crate::layout::{LayoutKind, SavedLayout};
 use crate::ops::unique_child;
+use crate::pane::ViewMode;
 use crate::workspace::Workspace;
 
 pub const APP_DIR_NAME: &str = "FileOS";
@@ -179,6 +180,8 @@ pub struct Config {
     pub sidebar: Vec<SidebarItem>,
     /// Folder terakhir yang dibuka per panel.
     pub panes: Vec<PathBuf>,
+    /// Mode tampilan per panel (sejajar `panes`).
+    pub pane_modes: Vec<ViewMode>,
     pub layout: LayoutKind,
     pub layouts: Vec<SavedLayout>,
     pub workspaces: Vec<Workspace>,
@@ -218,6 +221,7 @@ impl Config {
             show_hidden: false,
             sidebar,
             panes: vec![home.to_path_buf(), home.join("Downloads")],
+            pane_modes: Vec::new(),
             layout: LayoutKind::default(),
             layouts: Vec::new(),
             workspaces: Vec::new(),

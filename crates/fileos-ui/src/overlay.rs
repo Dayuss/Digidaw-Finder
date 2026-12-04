@@ -224,7 +224,7 @@ impl MainView {
         )
     }
 
-    fn render_peek_body(&self, peek: Option<&Peek>, theme: &Theme) -> AnyElement {
+    pub(crate) fn render_peek_body(&self, peek: Option<&Peek>, theme: &Theme) -> AnyElement {
         let centered = |child: AnyElement| {
             div()
                 .size_full()

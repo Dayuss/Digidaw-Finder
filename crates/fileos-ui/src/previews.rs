@@ -15,9 +15,10 @@ use gpui::{Context, Image, ImageFormat, SharedString, Task, UniformListScrollHan
 
 use crate::main_view::MainView;
 
-const THUMB_POINTS: f64 = 32.;
+/// Cukup tajam untuk ikon 64pt (mode Icons/Gallery) di layar Retina.
+const THUMB_POINTS: f64 = 64.;
 const MAX_IN_FLIGHT: usize = 6;
-const MAX_CACHED: usize = 4000;
+const MAX_CACHED: usize = 2000;
 const TEXT_LIMIT: u64 = 1024 * 1024;
 const TEXT_MAX_LINES: usize = 20_000;
 const PDF_RENDER_SIDE: f64 = 1600.;
@@ -44,7 +45,8 @@ impl Thumbs {
         let cache_dir = std::env::home_dir().map(|h| {
             h.join("Library/Caches")
                 .join(fileos_core::APP_DIR_NAME)
-                .join("thumbs")
+                // Subfolder per ukuran: thumbnail lama yang lebih kecil tidak dipakai ulang.
+                .join(format!("thumbs-{}", THUMB_POINTS as u32))
         });
         Self {
             cache_dir,
@@ -245,7 +247,11 @@ fn load_text(path: &Path) -> Result<(Vec<SharedString>, bool), String> {
 impl MainView {
     /// Panggil saat render: muat pratinjau untuk item di bawah kursor jika Peek terbuka.
     pub(crate) fn sync_peek(&mut self, cx: &mut Context<Self>) {
-        if self.state.modal != Some(fileos_core::Modal::Peek) {
+        // Mode Gallery memakai mesin yang sama untuk pratinjau besar panel aktif.
+        let gallery = self.state.view == fileos_core::View::Browser
+            && self.state.modal.is_none()
+            && self.state.active_pane().mode() == fileos_core::ViewMode::Gallery;
+        if self.state.modal != Some(fileos_core::Modal::Peek) && !gallery {
             self.peek = None;
             return;
         }

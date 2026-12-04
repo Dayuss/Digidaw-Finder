@@ -224,7 +224,25 @@ impl MainView {
         }
         for (ix, vol) in self.state.volumes.iter().enumerate() {
             let selected = in_browser && active_dir.starts_with(&vol.path);
-            let row = item(("vol", ix), Icon::Drive, vol.name.clone(), selected, theme);
+            let eject_path = vol.path.clone();
+            let row = item(("vol", ix), Icon::Drive, vol.name.clone(), selected, theme).child(
+                div()
+                    .id(("vol-eject", ix))
+                    .size(px(20.))
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(4.))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(theme.hover))
+                    .child(icon(Icon::Eject, 12., theme.text_muted))
+                    .tooltip(tip(format!("Eject “{}”", vol.name)))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        cx.stop_propagation();
+                        this.act(Action::EjectVolume(eject_path.clone()), window, cx);
+                    })),
+            );
             locations.push(self.navigate_item(row, vol.path.clone(), cx));
         }
 

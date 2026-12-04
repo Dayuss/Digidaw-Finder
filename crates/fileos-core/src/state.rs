@@ -13,7 +13,7 @@ use crate::config::{Config, LinkPreview};
 use crate::layout::{LayoutKind, SavedLayout};
 use crate::node::FsNode;
 use crate::ops::{self, validate_name};
-use crate::pane::{PaneState, SelectMode};
+use crate::pane::{PaneState, SelectMode, ViewMode};
 use crate::search::{
     CONTENT_MIN_CHARS, ContentMatch, DiskSpace, IndexStatus, RecentItem, SearchHit, SearchItem,
     SearchState,
@@ -285,6 +285,10 @@ pub enum Action {
         mode: SelectMode,
     },
     SelectAll,
+    /// Ganti mode tampilan panel aktif (⌘1–⌘4).
+    SetViewMode(ViewMode),
+    /// ←/→: arti tergantung mode (Icons/Gallery: item sebelah; Columns: naik / masuk folder).
+    MoveHorizontal(isize),
     SortBy {
         pane: usize,
         key: SortKey,
@@ -334,6 +338,13 @@ pub enum Action {
     },
     // --- lokasi & drop shelf ---
     VolumesChanged(Vec<Volume>),
+    /// Lepas (eject) volume di `path`.
+    EjectVolume(PathBuf),
+    EjectFinished {
+        path: PathBuf,
+        name: String,
+        error: Option<String>,
+    },
     SetICloud(Option<PathBuf>),
     PinToShelf(PathBuf),
     UnpinShelf(usize),
@@ -534,6 +545,11 @@ pub enum Effect {
     LoadAgents,
     /// Mulai mencari iPhone/kamera (sekali; tetap aktif setelahnya).
     WatchDevices,
+    /// Lepas volume (unmount + eject) di thread latar.
+    Eject {
+        path: PathBuf,
+        name: String,
+    },
     FetchLinkPreview {
         url: String,
     },
@@ -587,7 +603,11 @@ impl AppState {
         let panes = (0..count)
             .map(|i| {
                 let dir = config.panes.get(i).cloned().unwrap_or_else(|| home.into());
-                PaneState::new(dir)
+                let mut p = PaneState::new(dir);
+                if let Some(m) = config.pane_modes.get(i) {
+                    p.set_mode(*m);
+                }
+                p
             })
             .collect();
         let state = Self {
@@ -645,6 +665,7 @@ impl AppState {
     /// Simpan folder panel saat ini ke config (dipanggil saat keluar).
     pub fn remember_panes(&mut self) {
         self.config.panes = self.panes.iter().map(|p| p.dir().to_path_buf()).collect();
+        self.config.pane_modes = self.panes.iter().map(PaneState::mode).collect();
     }
 
     fn scan_effect(&self, pane: usize) -> Effect {
@@ -766,6 +787,7 @@ impl AppState {
                 | A::RevertFinished { .. }
                 | A::Reload { .. }
                 | A::VolumesChanged(_)
+                | A::EjectFinished { .. }
                 | A::SetICloud(_)
                 | A::WorkspaceChecked { .. }
                 | A::DropPaths { .. }
@@ -805,6 +827,8 @@ impl AppState {
                 | A::CursorEdge { .. }
                 | A::OpenCursor
                 | A::SelectAll
+                | A::SetViewMode(_)
+                | A::MoveHorizontal(_)
                 | A::GoUp
                 | A::GoBack
                 | A::GoForward
@@ -896,6 +920,34 @@ impl AppState {
                     self.panes[pane].click(ix, mode);
                 }
                 Vec::new()
+            }
+            A::SetViewMode(mode) => {
+                let pane = self.active;
+                self.panes[pane].set_mode(mode);
+                self.remember_panes();
+                vec![Effect::SaveConfig, Effect::ScrollToCursor { pane }]
+            }
+            A::MoveHorizontal(delta) => {
+                let pane = self.active;
+                match self.panes[pane].mode() {
+                    ViewMode::List => Vec::new(),
+                    ViewMode::Icons | ViewMode::Gallery => {
+                        self.panes[pane].move_cursor(delta, false);
+                        vec![Effect::ScrollToCursor { pane }]
+                    }
+                    ViewMode::Columns if delta < 0 => {
+                        let changed = self.panes[pane].go_up();
+                        self.after_navigation(pane, changed)
+                    }
+                    ViewMode::Columns => match self.active_pane().cursor_node() {
+                        Some(n) if n.is_navigable() => {
+                            let path = n.path.clone();
+                            let changed = self.panes[pane].navigate(path);
+                            self.after_navigation(pane, changed)
+                        }
+                        _ => Vec::new(),
+                    },
+                }
             }
             A::SelectAll => {
                 let pane = self.active;
@@ -1330,6 +1382,40 @@ impl AppState {
                 fx.extend(self.recheck_workspace());
                 fx
             }
+            A::EjectVolume(path) => {
+                let Some(vol) = self.volumes.iter().find(|v| v.path == path).cloned() else {
+                    return Ok(Vec::new());
+                };
+                // Panel yang membuka isi volume pindah ke Home dulu, agar FileOS sendiri tidak
+                // menahan volume (scan & watcher).
+                let mut fx = Vec::new();
+                for pane in 0..self.panes.len() {
+                    if self.panes[pane].dir().starts_with(&vol.path) {
+                        let home = self.home.clone();
+                        let changed = self.panes[pane].navigate(home);
+                        fx.extend(self.after_navigation(pane, changed));
+                    }
+                }
+                let msg = format!("Ejecting “{}”…", vol.name);
+                fx.push(self.notice(NoticeKind::Info, msg));
+                fx.push(Effect::Eject {
+                    path: vol.path,
+                    name: vol.name,
+                });
+                fx
+            }
+            A::EjectFinished { path, name, error } => match error {
+                None => {
+                    self.volumes.retain(|v| v.path != path);
+                    let mut fx = vec![self.notice(NoticeKind::Info, format!("Ejected “{name}”"))];
+                    fx.extend(self.recheck_workspace());
+                    fx
+                }
+                Some(e) => {
+                    let msg = format!("Could not eject “{name}”: {e}");
+                    vec![self.notice(NoticeKind::Error, msg)]
+                }
+            },
             A::SetICloud(path) => {
                 self.icloud = path;
                 Vec::new()
@@ -2753,6 +2839,96 @@ mod tests {
         assert!(s.notices.iter().any(|n| n.text.contains("skipped 2")));
         assert!(s.notices.iter().any(|n| n.kind == NoticeKind::Error));
         assert!(fx.iter().any(|e| matches!(e, Effect::Scan { .. })));
+    }
+
+    #[test]
+    fn view_modes_are_per_pane_and_saved() {
+        let mut s = ready();
+        let fx = s.update(Action::SetViewMode(ViewMode::Icons));
+        assert!(fx.iter().any(|e| matches!(e, Effect::SaveConfig)));
+        assert_eq!(s.panes[0].mode(), ViewMode::Icons);
+        assert_eq!(
+            s.panes[1].mode(),
+            ViewMode::List,
+            "other pane keeps its mode"
+        );
+        assert_eq!(s.config.pane_modes, [ViewMode::Icons, ViewMode::List]);
+
+        // Mode dimuat lagi dari config saat start.
+        let (s2, _) = AppState::new(s.config.clone(), Path::new("/h"));
+        assert_eq!(s2.panes[0].mode(), ViewMode::Icons);
+
+        // ←/→ di Icons: item sebelah. Di List: tidak apa-apa.
+        select(&mut s, 0);
+        s.update(Action::MoveHorizontal(1));
+        assert_eq!(s.panes[0].cursor(), Some(1));
+        s.update(Action::SetViewMode(ViewMode::List));
+        s.update(Action::MoveHorizontal(1));
+        assert_eq!(s.panes[0].cursor(), Some(1));
+
+        // Columns: → masuk ke folder di kursor, ← naik dengan folder asal terpilih.
+        s.update(Action::SetViewMode(ViewMode::Columns));
+        select(&mut s, 0); // sub/
+        let fx = s.update(Action::MoveHorizontal(1));
+        assert_eq!(s.panes[0].dir(), Path::new("/a/sub"));
+        assert!(fx.iter().any(|e| matches!(e, Effect::Scan { .. })));
+        s.update(Action::MoveHorizontal(-1));
+        assert_eq!(s.panes[0].dir(), Path::new("/a"));
+        // Pada file, → tidak berbuat apa-apa.
+        let g = s.panes[0].generation();
+        s.update(Action::ScanFinished {
+            pane: 0,
+            generation: g,
+            result: Ok(vec![node("/a", "x.txt", false)]),
+        });
+        select(&mut s, 0);
+        assert!(s.update(Action::MoveHorizontal(1)).is_empty());
+    }
+
+    #[test]
+    fn eject_moves_panes_off_the_volume_first() {
+        let mut s = ready();
+        let vol = Volume {
+            name: "Rustman".into(),
+            path: "/Volumes/Rustman".into(),
+        };
+        s.update(Action::VolumesChanged(vec![vol.clone()]));
+        s.update(Action::Navigate {
+            pane: 1,
+            path: "/Volumes/Rustman/app".into(),
+        });
+        let fx = s.update(Action::EjectVolume(vol.path.clone()));
+        assert_eq!(s.panes[1].dir(), Path::new("/h"), "pane left the volume");
+        assert_eq!(s.panes[0].dir(), Path::new("/a"), "other panes untouched");
+        assert!(matches!(
+            fx.last(),
+            Some(Effect::Eject { name, .. }) if name == "Rustman"
+        ));
+        // Volume tak dikenal: tidak ada yang terjadi.
+        assert!(
+            s.update(Action::EjectVolume("/Volumes/Nope".into()))
+                .is_empty()
+        );
+
+        // Gagal: volume tetap ada, pesan error.
+        s.update(Action::EjectFinished {
+            path: vol.path.clone(),
+            name: vol.name.clone(),
+            error: Some("in use".into()),
+        });
+        assert_eq!(s.volumes.len(), 1);
+        assert!(
+            s.notices
+                .iter()
+                .any(|n| n.kind == NoticeKind::Error && n.text.contains("in use"))
+        );
+        // Berhasil: volume hilang dari sidebar.
+        s.update(Action::EjectFinished {
+            path: vol.path,
+            name: vol.name,
+            error: None,
+        });
+        assert!(s.volumes.is_empty());
     }
 
     #[test]

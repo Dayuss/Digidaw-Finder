@@ -42,7 +42,7 @@ pub use ops::{
     ItemError, Outcome, Transfer, copy_items, create_dir, move_items, rename, trash_items,
     unique_child, validate_name,
 };
-pub use pane::{LoadState, PaneState, SelectMode};
+pub use pane::{LoadState, PaneState, SelectMode, ViewMode};
 pub use search::{
     CONTENT_MIN_CHARS, ContentMatch, DiskSpace, IndexStatus, PreviewKind, RecentItem, SearchHit,
     SearchItem, SearchState, disk_space, preview_kind,

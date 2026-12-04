@@ -11,7 +11,7 @@ use fileos_ui::keymap::{
     LayoutRows2, LayoutSingle, MAX_TOOL_SHORTCUTS, MoveToOther, NewFolder, NewWorkspace, OpenTool1,
     OpenTool2, OpenTool3, OpenTool4, PinToShelf, Quit, Redo, Rename, SaveLayout, Search,
     ShowAgents, ShowBookmarks, ShowDevCaches, ShowDevices, ShowInstalled, ToggleHidden,
-    ToggleShelf, TrashSelected, Undo,
+    ToggleShelf, TrashSelected, Undo, ViewAsColumns, ViewAsGallery, ViewAsIcons, ViewAsList,
 };
 use fileos_ui::{MainView, Services};
 use gpui::{
@@ -76,6 +76,11 @@ fn menus(tools: &[OpenTool]) -> Vec<Menu> {
         Menu {
             name: "View".into(),
             items: vec![
+                MenuItem::action("as Icons", ViewAsIcons),
+                MenuItem::action("as List", ViewAsList),
+                MenuItem::action("as Columns", ViewAsColumns),
+                MenuItem::action("as Gallery", ViewAsGallery),
+                MenuItem::separator(),
                 MenuItem::action("Single Pane", LayoutSingle),
                 MenuItem::action("Two Panes Side by Side", LayoutColumns2),
                 MenuItem::action("Two Panes Stacked", LayoutRows2),
@@ -181,6 +186,9 @@ fn main() {
                 cx.quit();
                 return;
             }
-            cx.activate(true);
+            // Mode QA (screenshot otomatis): jangan merebut fokus dari aplikasi yang sedang dipakai.
+            if std::env::var_os("FILEOS_VIEW").is_none() {
+                cx.activate(true);
+            }
         });
 }

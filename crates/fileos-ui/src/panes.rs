@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use fileos_core::{
     Action, CloudStatus, FsNode, LayoutKind, LoadState, SelectMode, SortDirection, SortKey, View,
+    ViewMode,
 };
 use gpui::{
     AnyElement, ClickEvent, Context, ExternalPaths, FontWeight, Hsla, Image, MouseButton,
@@ -188,6 +189,28 @@ impl MainView {
                 )
             })
             .collect();
+        let current_mode = pane.mode();
+        let mode_buttons: Vec<_> = ViewMode::ALL
+            .into_iter()
+            .map(|m| {
+                let (glyph, label) = match m {
+                    ViewMode::Icons => (Icon::ViewIcons, "View as icons  ⌘1"),
+                    ViewMode::List => (Icon::ViewList, "View as list  ⌘2"),
+                    ViewMode::Columns => (Icon::ViewColumns, "View as columns  ⌘3"),
+                    ViewMode::Gallery => (Icon::ViewGallery, "View as gallery  ⌘4"),
+                };
+                self.icon_button(
+                    format!("mode-{m:?}"),
+                    glyph,
+                    label,
+                    true,
+                    m == current_mode,
+                    theme,
+                    Action::SetViewMode(m),
+                    cx,
+                )
+            })
+            .collect();
         let hidden = self.state.config.show_hidden;
         let separator = || div().w(px(1.)).h(px(18.)).mx_1().bg(theme.border);
 
@@ -246,6 +269,8 @@ impl MainView {
             .when(show_tools, |d| d.children(tool_buttons))
             .when(in_browser, |d| {
                 d.child(separator())
+                    .child(div().flex().gap_0p5().children(mode_buttons))
+                    .child(separator())
                     .child(div().flex().gap_0p5().children(layout_buttons))
                     .child(separator())
                     .child(self.icon_button(
@@ -287,7 +312,7 @@ impl MainView {
     }
 
     /// Grid panel sesuai layout aktif.
-    pub(crate) fn render_pane_grid(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn render_pane_grid(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let rows = self.state.config.layout.rows();
         let mut grid = div().size_full().flex().flex_col().bg(theme.bg);
         for (r, row) in rows.into_iter().enumerate() {
@@ -628,7 +653,7 @@ impl MainView {
     }
 
     fn render_pane(
-        &self,
+        &mut self,
         pane_ix: usize,
         left_border: bool,
         theme: &Theme,
@@ -656,33 +681,8 @@ impl MainView {
                 )
                 .into_any_element()
         };
-        let body: AnyElement = match pane.load_state() {
-            LoadState::Failed(msg) => message(
-                Icon::Warning,
-                format!("Cannot open this folder: {msg}"),
-                "Check that it still exists and that FileOS may read it. ⌘R tries again.",
-                theme.danger,
-            ),
-            LoadState::Loading if count == 0 => {
-                message(Icon::Clock, "Reading folder…".into(), "", theme.text_muted)
-            }
-            _ if count == 0 => message(
-                Icon::Folder,
-                "This folder is empty".into(),
-                "Drop files here, or press ⇧⌘N for a new folder.",
-                theme.text_secondary,
-            ),
-            _ => uniform_list(
-                ("pane-list", pane_ix),
-                count,
-                cx.processor(move |this, range: Range<usize>, _window, cx| {
-                    this.render_rows(pane_ix, range, cx)
-                }),
-            )
-            .track_scroll(self.scroll[pane_ix].clone())
-            .flex_1()
-            .into_any_element(),
-        };
+        let load = pane.load_state().clone();
+        let mode = pane.mode();
         let selected = pane.selection_len();
         let selected_bytes: u64 = if selected > 0 {
             pane.nodes()
@@ -705,6 +705,36 @@ impl MainView {
             "1 item".to_string()
         } else {
             format!("{count} items")
+        };
+        let body: AnyElement = match &load {
+            LoadState::Failed(msg) => message(
+                Icon::Warning,
+                format!("Cannot open this folder: {msg}"),
+                "Check that it still exists and that FileOS may read it. ⌘R tries again.",
+                theme.danger,
+            ),
+            LoadState::Loading if count == 0 => {
+                message(Icon::Clock, "Reading folder…".into(), "", theme.text_muted)
+            }
+            _ if count == 0 => message(
+                Icon::Folder,
+                "This folder is empty".into(),
+                "Drop files here, or press ⇧⌘N for a new folder.",
+                theme.text_secondary,
+            ),
+            _ if mode == ViewMode::Icons => self.render_icons(pane_ix, theme, cx),
+            _ if mode == ViewMode::Columns => self.render_columns(pane_ix, theme, cx),
+            _ if mode == ViewMode::Gallery => self.render_gallery(pane_ix, theme, cx),
+            _ => uniform_list(
+                ("pane-list", pane_ix),
+                count,
+                cx.processor(move |this, range: Range<usize>, _window, cx| {
+                    this.render_rows(pane_ix, range, cx)
+                }),
+            )
+            .track_scroll(self.scroll[pane_ix].clone())
+            .flex_1()
+            .into_any_element(),
         };
         div()
             .id(("pane", pane_ix))
@@ -736,8 +766,12 @@ impl MainView {
                     }
                 }),
             )
+            .relative()
+            .child(self.width_probe(pane_ix))
             .child(self.render_path_bar(pane_ix, theme, cx))
-            .child(self.render_header(pane_ix, theme, cx))
+            .when(mode == ViewMode::List, |d| {
+                d.child(self.render_header(pane_ix, theme, cx))
+            })
             .child(body)
             .child(
                 div()

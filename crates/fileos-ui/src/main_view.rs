@@ -85,6 +85,8 @@ pub struct MainView {
     pub(crate) agents: Option<fileos_index::AgentsReport>,
     pub(crate) agents_loading: bool,
     pub(crate) devices: crate::devices_ui::DevicesUi,
+    pub(crate) widths: crate::views::PaneWidths,
+    pub(crate) columns: crate::views::ColumnCache,
     _volume_poll: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
@@ -155,6 +157,8 @@ impl MainView {
             agents: None,
             agents_loading: false,
             devices: crate::devices_ui::DevicesUi::default(),
+            widths: crate::views::PaneWidths::new(MAX_PANES),
+            columns: crate::views::ColumnCache::default(),
             _volume_poll: volume_poll,
             _subscriptions: vec![appearance, quit],
         };
@@ -186,6 +190,17 @@ impl MainView {
         };
         if let Some(dir) = std::env::var_os("FILEOS_DIR") {
             self.dispatch(Action::NavigateActive(PathBuf::from(dir)), cx);
+        }
+        let mode = match std::env::var("FILEOS_MODE").as_deref() {
+            Ok("icons") => Some(fileos_core::ViewMode::Icons),
+            Ok("list") => Some(fileos_core::ViewMode::List),
+            Ok("columns") => Some(fileos_core::ViewMode::Columns),
+            Ok("gallery") => Some(fileos_core::ViewMode::Gallery),
+            _ => None,
+        };
+        if let Some(m) = mode {
+            self.dispatch(Action::ShowBrowser, cx);
+            self.dispatch(Action::SetViewMode(m), cx);
         }
         let now: Vec<Action> = match view.as_str() {
             "browser" => vec![Action::ShowBrowser],
@@ -369,6 +384,7 @@ impl MainView {
                 sort,
             } => {
                 self.refresh_git(dir.clone(), cx);
+                self.forget_columns(&dir);
                 let dir_for_counts = dir.clone();
                 let handle = self
                     .services
@@ -426,6 +442,23 @@ impl MainView {
             Effect::LoadInstalled => self.load_installed_effect(cx),
             Effect::LoadAgents => self.load_agents_effect(cx),
             Effect::WatchDevices => self.watch_devices_effect(cx),
+            Effect::Eject { path, name } => {
+                let job = path.clone();
+                let rx = self
+                    .services
+                    .previews
+                    .run(move || fileos_platform::eject_volume(&job));
+                cx.spawn(async move |this, cx| {
+                    let error = match rx.await {
+                        Ok(Ok(())) => None,
+                        Ok(Err(e)) => Some(e),
+                        Err(_) => Some("interrupted".into()),
+                    };
+                    let action = Action::EjectFinished { path, name, error };
+                    let _ = this.update(cx, |this, cx| this.dispatch(action, cx));
+                })
+                .detach();
+            }
             Effect::FetchLinkPreview { url } => self.fetch_link_preview_effect(url, cx),
             Effect::LoadMarkdown(path) => self.load_markdown_effect(path, cx),
             Effect::PanesResized { count } => {
@@ -496,11 +529,15 @@ impl MainView {
                 .detach();
             }
             Effect::ScrollToCursor { pane } => {
-                if let (Some(c), Some(h)) = (
-                    self.state.panes.get(pane).and_then(|p| p.cursor()),
-                    self.scroll.get(pane),
-                ) {
-                    h.scroll_to_item(c, ScrollStrategy::Top);
+                if let (Some(p), Some(h)) = (self.state.panes.get(pane), self.scroll.get(pane))
+                    && let Some(c) = p.cursor()
+                {
+                    // Mode Icons: daftar virtualnya per baris grid.
+                    let item = match p.mode() {
+                        fileos_core::ViewMode::Icons => c / self.widths.cols(pane),
+                        _ => c,
+                    };
+                    h.scroll_to_item(item, ScrollStrategy::Top);
                 }
             }
             Effect::DismissLater { id, kind } => {
@@ -726,6 +763,24 @@ macro_rules! on_actions {
 }
 
 impl MainView {
+    /// ↑/↓: satu baris grid di mode Icons, satu item di mode lain.
+    fn row_step(&self) -> isize {
+        let pane = self.state.active;
+        match self.state.panes[pane].mode() {
+            fileos_core::ViewMode::Icons => self.widths.cols(pane) as isize,
+            _ => 1,
+        }
+    }
+
+    /// ←/→: halaman PDF saat Peek terbuka; selain itu menurut mode tampilan.
+    fn horizontal(&mut self, delta: isize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.state.modal == Some(Modal::Peek) {
+            self.peek_page(delta, cx);
+            return;
+        }
+        self.act(Action::MoveHorizontal(delta), window, cx);
+    }
+
     fn page_size(&self) -> isize {
         // Perkiraan baris yang terlihat; cukup untuk PageUp/PageDown.
         20
@@ -752,10 +807,14 @@ impl Render for MainView {
             .text_size(px(13.));
 
         let root = on_actions!(root, cx, |this, page| {
-            MoveUp => Action::MoveCursor { delta: -1, extend: false },
-            MoveDown => Action::MoveCursor { delta: 1, extend: false },
-            ExtendUp => Action::MoveCursor { delta: -1, extend: true },
-            ExtendDown => Action::MoveCursor { delta: 1, extend: true },
+            MoveUp => Action::MoveCursor { delta: -this.row_step(), extend: false },
+            MoveDown => Action::MoveCursor { delta: this.row_step(), extend: false },
+            ExtendUp => Action::MoveCursor { delta: -this.row_step(), extend: true },
+            ExtendDown => Action::MoveCursor { delta: this.row_step(), extend: true },
+            ViewAsIcons => Action::SetViewMode(fileos_core::ViewMode::Icons),
+            ViewAsList => Action::SetViewMode(fileos_core::ViewMode::List),
+            ViewAsColumns => Action::SetViewMode(fileos_core::ViewMode::Columns),
+            ViewAsGallery => Action::SetViewMode(fileos_core::ViewMode::Gallery),
             MoveHome => Action::CursorEdge { end: false, extend: false },
             MoveEnd => Action::CursorEdge { end: true, extend: false },
             ExtendHome => Action::CursorEdge { end: false, extend: true },
@@ -806,8 +865,12 @@ impl Render for MainView {
             Cancel => Action::CloseModal,
         });
         let root = root
-            .on_action(cx.listener(|this, _: &PeekPrevPage, _, cx| this.peek_page(-1, cx)))
-            .on_action(cx.listener(|this, _: &PeekNextPage, _, cx| this.peek_page(1, cx)));
+            .on_action(
+                cx.listener(|this, _: &PeekPrevPage, window, cx| this.horizontal(-1, window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &PeekNextPage, window, cx| this.horizontal(1, window, cx)),
+            );
 
         let sidebar = self.render_sidebar(&theme, cx);
         let toolbar = self.render_toolbar(&theme, cx);
