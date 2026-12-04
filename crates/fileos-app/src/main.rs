@@ -169,6 +169,7 @@ fn main() {
             })
             .detach();
 
+            let qa = std::env::var_os("FILEOS_VIEW").is_some();
             let bounds = Bounds::centered(None, size(px(1280.), px(780.)), cx);
             let opened = cx.open_window(
                 WindowOptions {
@@ -177,6 +178,13 @@ fn main() {
                         title: Some("FileOS".into()),
                         ..Default::default()
                     }),
+                    // Mode QA: di atas jendela lain (agar tetap digambar) tanpa merebut fokus.
+                    focus: !qa,
+                    kind: if qa {
+                        gpui::WindowKind::PopUp
+                    } else {
+                        gpui::WindowKind::Normal
+                    },
                     ..Default::default()
                 },
                 move |window, cx| cx.new(|cx| MainView::new(config, warning, services, window, cx)),

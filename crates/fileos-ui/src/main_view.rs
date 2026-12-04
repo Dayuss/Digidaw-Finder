@@ -87,6 +87,8 @@ pub struct MainView {
     pub(crate) devices: crate::devices_ui::DevicesUi,
     pub(crate) widths: crate::views::PaneWidths,
     pub(crate) columns: crate::views::ColumnCache,
+    /// Dropdown toolbar yang sedang terbuka.
+    pub(crate) toolbar_menu: Option<crate::toolbar_menu::ToolbarMenu>,
     _volume_poll: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
@@ -159,6 +161,7 @@ impl MainView {
             devices: crate::devices_ui::DevicesUi::default(),
             widths: crate::views::PaneWidths::new(MAX_PANES),
             columns: crate::views::ColumnCache::default(),
+            toolbar_menu: None,
             _volume_poll: volume_poll,
             _subscriptions: vec![appearance, quit],
         };
@@ -202,6 +205,11 @@ impl MainView {
             self.dispatch(Action::ShowBrowser, cx);
             self.dispatch(Action::SetViewMode(m), cx);
         }
+        self.toolbar_menu = match std::env::var("FILEOS_MENU").as_deref() {
+            Ok("view") => Some(crate::toolbar_menu::ToolbarMenu::View),
+            Ok("layout") => Some(crate::toolbar_menu::ToolbarMenu::Layout),
+            _ => None,
+        };
         let now: Vec<Action> = match view.as_str() {
             "browser" => vec![Action::ShowBrowser],
             "downloads" => vec![Action::ShowSmartDownloads],
@@ -323,6 +331,11 @@ impl MainView {
 
     /// Dispatch dari input pengguna (ada `Window`): sinkronkan fokus modal sesudahnya.
     pub(crate) fn act(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
+        // Esc menutup dropdown toolbar lebih dulu.
+        if action == Action::CloseModal && self.toolbar_menu.take().is_some() {
+            cx.notify();
+            return;
+        }
         self.dispatch(action, cx);
         self.sync_modal_focus(window, cx);
     }

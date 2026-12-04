@@ -8,8 +8,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use fileos_core::{
-    Action, CloudStatus, FsNode, LayoutKind, LoadState, SelectMode, SortDirection, SortKey, View,
-    ViewMode,
+    Action, CloudStatus, FsNode, LoadState, SelectMode, SortDirection, SortKey, View, ViewMode,
 };
 use gpui::{
     AnyElement, ClickEvent, Context, ExternalPaths, FontWeight, Hsla, Image, MouseButton,
@@ -20,21 +19,12 @@ use crate::format;
 use crate::icons::{Icon, icon};
 use crate::main_view::MainView;
 use crate::theme::{Theme, metric, mono, size};
+use crate::toolbar_menu::ToolbarMenu;
 use crate::widgets::{kbd, tip};
 
 const SIZE_COL: f32 = 96.;
 const DATE_COL: f32 = 156.;
 const KIND_COL: f32 = 128.;
-
-fn layout_icon(kind: LayoutKind) -> (Icon, &'static str) {
-    match kind {
-        LayoutKind::Single => (Icon::LayoutSingle, "One pane"),
-        LayoutKind::Columns2 => (Icon::LayoutCols2, "Two panes side by side"),
-        LayoutKind::Rows2 => (Icon::LayoutRows2, "Two panes stacked"),
-        LayoutKind::Columns3 => (Icon::LayoutCols3, "Three panes"),
-        LayoutKind::Grid4 => (Icon::LayoutGrid4, "Four panes"),
-    }
-}
 
 impl MainView {
     /// Panel berdampingan (lebih dari satu per baris): kolom Kind disembunyikan agar nama muat.
@@ -172,46 +162,6 @@ impl MainView {
             })
             .collect();
 
-        let current = self.state.config.layout;
-        let layout_buttons: Vec<_> = LayoutKind::ALL
-            .into_iter()
-            .map(|kind| {
-                let (glyph, label) = layout_icon(kind);
-                self.icon_button(
-                    format!("layout-{kind:?}"),
-                    glyph,
-                    label,
-                    true,
-                    kind == current,
-                    theme,
-                    Action::SetLayout(kind),
-                    cx,
-                )
-            })
-            .collect();
-        let current_mode = pane.mode();
-        let mode_buttons: Vec<_> = ViewMode::ALL
-            .into_iter()
-            .map(|m| {
-                let (glyph, label) = match m {
-                    ViewMode::Icons => (Icon::ViewIcons, "View as icons  ⌘1"),
-                    ViewMode::List => (Icon::ViewList, "View as list  ⌘2"),
-                    ViewMode::Columns => (Icon::ViewColumns, "View as columns  ⌘3"),
-                    ViewMode::Gallery => (Icon::ViewGallery, "View as gallery  ⌘4"),
-                };
-                self.icon_button(
-                    format!("mode-{m:?}"),
-                    glyph,
-                    label,
-                    true,
-                    m == current_mode,
-                    theme,
-                    Action::SetViewMode(m),
-                    cx,
-                )
-            })
-            .collect();
-        let hidden = self.state.config.show_hidden;
         let separator = || div().w(px(1.)).h(px(18.)).mx_1().bg(theme.border);
 
         div()
@@ -269,9 +219,8 @@ impl MainView {
             .when(show_tools, |d| d.children(tool_buttons))
             .when(in_browser, |d| {
                 d.child(separator())
-                    .child(div().flex().gap_0p5().children(mode_buttons))
-                    .child(separator())
-                    .child(div().flex().gap_0p5().children(layout_buttons))
+                    .child(self.toolbar_dropdown(ToolbarMenu::View, theme, cx))
+                    .child(self.toolbar_dropdown(ToolbarMenu::Layout, theme, cx))
                     .child(separator())
                     .child(self.icon_button(
                         "new-folder",
@@ -291,20 +240,6 @@ impl MainView {
                         false,
                         theme,
                         Action::PinToShelf(pane.dir().to_path_buf()),
-                        cx,
-                    ))
-                    .child(self.icon_button(
-                        "hidden",
-                        if hidden { Icon::Eye } else { Icon::EyeOff },
-                        if hidden {
-                            "Hide hidden files"
-                        } else {
-                            "Show hidden files"
-                        },
-                        true,
-                        hidden,
-                        theme,
-                        Action::ToggleHidden,
                         cx,
                     ))
             })

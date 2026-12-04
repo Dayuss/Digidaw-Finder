@@ -132,6 +132,7 @@ Setiap tahap ditutup dengan task "Milestone": `cargo fmt`, `cargo clippy -- -D w
 ## Desain
 
 - [x] **D1 Redesign UI (Hallmark · tema Console)** — token warna/font di `theme.rs` (graphite/paper), 52 ikon garis menggantikan emoji, nilai terukur dalam SF Mono, panel bergaris tipis, chip tombol keyboard; perbaikan kolom daftar file yang tidak sejajar. Lihat ADR 0008. _(diverifikasi lewat screenshot: semua halaman, mode terang, dua panel, Peek, Drop Shelf, modal rename/konfirmasi, pratinjau Markdown; hook QA `FILEOS_VIEW`/`FILEOS_DIR`/`FILEOS_FILE` tidak menyimpan config)_
+- [x] **D2 Toolbar ringkas** — 9 tombol ikon (4 mode tampilan + 5 layout) dan tombol file tersembunyi digabung menjadi dua dropdown: **View** (as Icons/List/Columns/Gallery + Show hidden files) dan **Layout** (5 susunan panel + layout tersimpan + Save current layout…); tiap item punya ikon, shortcut, dan ✓ pilihan aktif; klik di luar atau Esc menutup. _(screenshot: tertutup, menu View, menu Layout)_
 
 ## Tahap 6: Opsional (tunda sampai diminta)
 
