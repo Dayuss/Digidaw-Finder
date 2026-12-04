@@ -1,0 +1,28 @@
+[package]
+name = "fileos-platform"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+fileos-core.workspace = true
+libc.workspace = true
+raw-window-handle = "0.6"
+thiserror.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6.2"
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", features = ["NSScreen", "NSBitmapImageRep", "NSImageRep", "NSDragging", "NSDraggingItem", "NSDraggingSession", "NSView", "NSResponder", "NSEvent", "NSApplication", "NSWorkspace", "NSImage", "NSPasteboard", "NSGraphics"] }
+objc2-core-foundation = "0.3.2"
+objc2-foundation = { version = "0.3.2", features = ["NSValue", "NSMetadata", "NSDate", "NSProcessInfo", "NSEnumerator", "NSData", "NSDictionary", "NSFileManager", "NSURL", "NSString", "NSError", "NSArray", "NSGeometry", "NSObject"] }
+objc2-io-kit = { version = "0.3.2", default-features = false, features = ["std", "ps", "libc"] }
+objc2-pdf-kit = { version = "0.3.2", features = ["PDFDocument", "PDFPage", "objc2-app-kit"] }
+objc2-quick-look-thumbnailing = { version = "0.3.2", features = ["QLThumbnailGenerator", "QLThumbnailRepresentation", "QLThumbnailGenerationRequest", "block2", "objc2-app-kit", "objc2-core-foundation"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
