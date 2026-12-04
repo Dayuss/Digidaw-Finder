@@ -33,6 +33,32 @@ pub use power::{BatchRenameState, CompareState};
 
 const UNTITLED_FOLDER: &str = "untitled folder";
 
+/// Menu klik kanan yang terbuka. `item` = indeks item yang diklik (`None` = latar panel,
+/// menu untuk folder panel itu sendiri). Posisi layar dihitung UI, tidak masuk state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContextMenu {
+    pub pane: usize,
+    pub item: Option<usize>,
+}
+
+impl ContextMenu {
+    /// Aksi bawaan item yang diklik (Enter): buka folder/file, atau pilih item yang bukan
+    /// bagian dari seleksi sebelum menampilkan menu.
+    pub fn select_before_show(&self, s: &mut AppState) {
+        let Some(ix) = self.item else { return };
+        let Some(pane) = s.panes.get(self.pane) else {
+            return;
+        };
+        if !pane.is_selected(ix) {
+            s.update(Action::Click {
+                pane: self.pane,
+                ix,
+                mode: SelectMode::Replace,
+            });
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Modal {
     Rename { path: PathBuf, original: String },
@@ -361,6 +387,13 @@ pub enum Action {
     /// Konfirmasi modal dengan teks dari input.
     CommitModal(String),
     CloseModal,
+    /// Klik kanan pada item `item` (atau latar panel bila `None`) di `pane`.
+    ShowContextMenu {
+        pane: usize,
+        item: Option<usize>,
+    },
+    /// Menu klik kanan ditutup (klik di luar / Esc / pilih aksi).
+    CloseContextMenu,
     OpenSearch,
     TogglePeek,
     Undo,
@@ -649,6 +682,9 @@ pub struct AppState {
     pub busy: Option<String>,
     pub notices: Vec<Notice>,
     pub modal: Option<Modal>,
+    /// Menu klik kanan yang sedang terbuka. `item` = indeks item di panel; `None` =
+    /// klik di latar panel (menu untuk folder itu sendiri).
+    pub context_menu: Option<ContextMenu>,
     pub view: View,
     pub volumes: Vec<Volume>,
     pub icloud: Option<PathBuf>,
@@ -704,6 +740,7 @@ impl AppState {
             busy: None,
             notices: Vec::new(),
             modal: None,
+            context_menu: None,
             view: View::Home,
             volumes: Vec::new(),
             icloud: None,
@@ -1222,10 +1259,22 @@ impl AppState {
                 Vec::new()
             }
             A::CommitModal(text) => self.commit_modal(text),
+            A::ShowContextMenu { pane, item } => {
+                let menu = ContextMenu { pane, item };
+                menu.select_before_show(self);
+                self.context_menu = Some(menu);
+                Vec::new()
+            }
+            A::CloseContextMenu => {
+                self.context_menu = None;
+                Vec::new()
+            }
             A::CloseModal => match self.modal.take() {
                 Some(Modal::Search) => vec![Effect::CancelSearch],
                 Some(_) => Vec::new(),
                 None => {
+                    // Esc dengan modal kosong menutup context menu bila terbuka.
+                    self.context_menu = None;
                     if self.view != View::Browser {
                         self.view = View::Browser;
                     }
@@ -1233,6 +1282,7 @@ impl AppState {
                 }
             },
             A::OpenSearch => {
+                self.context_menu = None;
                 self.modal = Some(Modal::Search);
                 self.search = SearchState::new(self.active_pane().dir().to_path_buf());
                 vec![Effect::CancelSearch]
@@ -3093,7 +3143,30 @@ mod tests {
 
     #[test]
     fn open_with_tool_targets_selected_folder_or_pane() {
-        let mut s = ready();
+        // Netral OS: tool eksplisit dengan program & placeholder, bukan default macOS.
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let mut cfg = config();
+        cfg.open_tools = vec![crate::config::OpenTool {
+            name: "Term".into(),
+            program: PathBuf::from("term-exe"),
+            args: vec!["--cwd".into(), "{path}".into()],
+            shortcut: None,
+        }];
+        cfg.panes = vec![root.clone(), root.join("other")];
+        let (mut s, _) = AppState::new(cfg, &root);
+        let g0 = s.panes[0].generation();
+        let root_str = root.to_string_lossy().into_owned();
+        s.update(Action::ScanFinished {
+            pane: 0,
+            generation: g0,
+            result: Ok(vec![
+                node(&root_str, "x.txt", false),
+                node(&root_str, "y.txt", false),
+                node(&root_str, "sub", true),
+            ]),
+        });
+        s.update(Action::ShowBrowser);
         let launch = |fx: &[Effect]| match fx {
             [
                 Effect::Launch {
@@ -3106,21 +3179,28 @@ mod tests {
         };
         // Tanpa seleksi → folder panel.
         let (name, program, args) = launch(&s.update(Action::OpenWithTool(0)));
-        assert_eq!(name, "Terminal");
-        assert_eq!(program, PathBuf::from("/usr/bin/open"));
-        assert_eq!(args, ["-a", "Terminal", "/a"]);
+        assert_eq!(name, "Term");
+        assert_eq!(program, PathBuf::from("term-exe"));
+        assert_eq!(args, ["--cwd", root.to_string_lossy().as_ref()]);
         // Satu folder terpilih → folder itu; file terpilih → folder panel.
         // Folder diurutkan di atas: 0 = sub/, 1 = x.txt.
         select(&mut s, 0);
-        assert_eq!(launch(&s.update(Action::OpenWithTool(1))).2[2], "/a/sub");
+        assert_eq!(
+            launch(&s.update(Action::OpenWithTool(0))).2[1],
+            root.join("sub").to_string_lossy().as_ref()
+        );
         select(&mut s, 1);
-        assert_eq!(launch(&s.update(Action::OpenWithTool(1))).2[2], "/a");
+        assert_eq!(
+            launch(&s.update(Action::OpenWithTool(0))).2[1],
+            root.to_string_lossy().as_ref()
+        );
         assert!(s.update(Action::OpenWithTool(99)).is_empty());
         // Halaman Markdown → folder file tersebut.
-        s.update(Action::OpenMarkdown("/docs/notes/readme.md".into()));
+        let md = root.join("docs/notes/readme.md");
+        s.update(Action::OpenMarkdown(md));
         assert_eq!(
-            launch(&s.update(Action::OpenWithTool(0))).2[2],
-            "/docs/notes"
+            launch(&s.update(Action::OpenWithTool(0))).2[1],
+            root.join("docs/notes").to_string_lossy().as_ref()
         );
     }
 

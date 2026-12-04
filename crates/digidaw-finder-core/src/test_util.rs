@@ -30,7 +30,8 @@ pub(crate) fn snapshot(dir: &Path) -> BTreeMap<PathBuf, Entry> {
             let rel = p.strip_prefix(root).unwrap().to_path_buf();
             let m = p.symlink_metadata().unwrap();
             if m.file_type().is_symlink() {
-                out.insert(rel, Entry::Link(fs::read_link(&p).unwrap()));
+                let target = fs::read_link(&p).unwrap();
+                out.insert(rel, Entry::Link(target));
             } else if m.is_dir() {
                 out.insert(rel, Entry::Dir);
                 walk(root, &p, out);

@@ -7,8 +7,9 @@ use digidaw_finder_core::{Action, CleanCategory, DiskSpace, Suggestion, plan_dow
 use digidaw_finder_index::{
     CancelToken, CleanThresholds, collect_downloads, evaluate_clean, largest_folders,
 };
+use digidaw_finder_platform::SystemSummary;
 use digidaw_finder_platform::system::{
-    self, BatteryInfo, DisplayInfo, MacSummary, MemoryInfo, SecurityStatus, VolumeCapacity,
+    self, BatteryInfo, DisplayInfo, MemoryInfo, SecurityStatus, VolumeCapacity,
 };
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, Hsla, SharedString, Stateful, div,
@@ -25,7 +26,7 @@ const USAGE_ROWS: usize = 12;
 /// Data About This Mac (tampilan saja, tidak lewat reducer).
 #[derive(Debug, Clone, Default)]
 pub(crate) struct AboutData {
-    pub summary: MacSummary,
+    pub summary: SystemSummary,
     pub memory: MemoryInfo,
     pub storage: Option<VolumeCapacity>,
     pub battery: Option<BatteryInfo>,

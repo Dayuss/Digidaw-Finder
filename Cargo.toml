@@ -14,9 +14,24 @@ digidaw-finder-index = { path = "crates/digidaw-finder-index" }
 digidaw-finder-platform = { path = "crates/digidaw-finder-platform" }
 digidaw-finder-ui = { path = "crates/digidaw-finder-ui" }
 
+# Dependency Windows bersama (crate `windows`): diwariskan per-crate lewat
+# `windows.workspace = true` pada target cfg(windows) di Cargo.toml crate terkait.
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Power",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
 # GPUI di-pin eksak: API pre-1.0 sering berubah (lihat docs/adr/0002-gpui.md).
 # runtime_shaders: shader Metal dikompilasi saat runtime karena Xcode penuh tidak terpasang.
-gpui = { version = "=0.2.2", default-features = false, features = ["font-kit", "runtime_shaders"] }
+# windows-manifest: manifest per-window GPUI di Windows (DPI awareness dsb.); fitur kosong
+# di macOS, lihat ADR 0002/0012.
+gpui = { version = "=0.2.2", default-features = false, features = ["font-kit", "runtime_shaders", "windows-manifest"] }
 
 anyhow = "1"
 thiserror = "2"

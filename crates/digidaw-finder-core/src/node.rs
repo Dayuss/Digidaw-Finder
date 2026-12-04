@@ -87,6 +87,20 @@ pub enum CloudStatus {
 /// `SF_DATALESS` dari `<sys/stat.h>` (belum ada di crate `libc` 0.2.191).
 const SF_DATALESS: u32 = 0x4000_0000;
 
+/// Bit hidden OS (UF_HIDDEN di macOS); tidak ada padanan bit di Windows — hidden di sana
+/// ditentukan atribut file, yang Fase 0 belum dibaca.
+#[cfg(target_os = "macos")]
+#[inline]
+fn os_hidden(meta: &Metadata) -> bool {
+    flags(meta) & libc::UF_HIDDEN != 0
+}
+
+#[cfg(not(target_os = "macos"))]
+#[inline]
+fn os_hidden(_meta: &Metadata) -> bool {
+    false
+}
+
 /// Satu entri sistem file seperti yang ditampilkan di daftar.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FsNode {
@@ -158,7 +172,7 @@ impl FsNode {
         };
 
         Self {
-            hidden: name.starts_with('.') || flags(meta) & libc::UF_HIDDEN != 0,
+            hidden: name.starts_with('.') || os_hidden(meta),
             cloud,
             modified: meta.modified().ok(),
             path,
@@ -196,6 +210,37 @@ fn flags(_meta: &Metadata) -> u32 {
 mod tests {
     use super::*;
     use std::fs;
+
+    /// Buat symlink di temp yang mendukungnya; test dilewati (bukan gagal) jika tidak.
+    #[allow(unused)]
+    fn symlink(target: &Path, link: &Path) -> bool {
+        #[cfg(unix)]
+        {
+            if std::os::unix::fs::symlink(target, link).is_err() {
+                eprintln!("skipped: cannot create symlink");
+                return false;
+            }
+            true
+        }
+        #[cfg(windows)]
+        {
+            let ok = if target.is_dir() {
+                std::os::windows::fs::symlink_dir(target, link)
+            } else {
+                std::os::windows::fs::symlink_file(target, link)
+            };
+            if ok.is_err() {
+                eprintln!("skipped: cannot create symlink (need Developer Mode)");
+                return false;
+            }
+            true
+        }
+        #[cfg(not(any(unix, windows)))]
+        {
+            let _ = (target, link);
+            false
+        }
+    }
 
     #[test]
     fn kind_from_extension_is_case_insensitive() {
@@ -256,12 +301,14 @@ mod tests {
         let target = tmp.path().join("dir");
         fs::create_dir(&target).unwrap();
         let link = tmp.path().join("link");
-        std::os::unix::fs::symlink(&target, &link).unwrap();
+        if !symlink(&target, &link) {
+            return; // butuh privilege symlink; kasus dasar sudah dicek di atas
+        }
         let l = FsNode::from_path(&link).unwrap();
         assert!(l.is_symlink && l.is_dir);
 
         let broken = tmp.path().join("broken");
-        std::os::unix::fs::symlink(tmp.path().join("missing"), &broken).unwrap();
+        symlink(&tmp.path().join("missing"), &broken);
         let b = FsNode::from_path(&broken).unwrap();
         assert!(b.is_symlink && !b.is_dir);
         assert_eq!(b.kind, FileKind::BrokenLink);

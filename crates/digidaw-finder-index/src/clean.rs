@@ -3,9 +3,8 @@
 //! Setiap saran punya kategori dan alasan. Lokasi yang dilindungi TCC tanpa Full Disk Access
 //! dilaporkan dengan `paths` kosong (tidak bisa dipilih) agar pengguna tahu apa yang terlewat.
 
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime};
 
 use digidaw_finder_core::{CleanCategory, DownloadFile, FileKind, FsNode, Suggestion, UNUSED_DAYS};
 use ignore::WalkBuilder;
@@ -35,9 +34,10 @@ impl Default for CleanThresholds {
     }
 }
 
+/// Waktu akses terakhir via `metadata.accessed()` (portabel; atime bisa dimatikan di
+/// sebagian sistem — pemanggil sudah punya fallback `last_used`).
 fn atime(meta: &std::fs::Metadata) -> Option<SystemTime> {
-    let secs = u64::try_from(meta.atime()).ok()?;
-    Some(UNIX_EPOCH + Duration::from_secs(secs))
+    meta.accessed().ok()
 }
 
 /// File di level teratas `dir` (bukan folder) beserta kelompok duplikatnya.

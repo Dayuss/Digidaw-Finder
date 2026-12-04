@@ -5,7 +5,7 @@ use std::sync::Arc;
 use digidaw_finder_core::Config;
 use digidaw_finder_core::OpenTool;
 use digidaw_finder_index::Scanner;
-use digidaw_finder_platform::MacTrash;
+use digidaw_finder_platform::SystemTrash;
 use digidaw_finder_ui::keymap::{
     CompareFolders, CopyFiles, CutFiles, EditMarkdown, GoBack, GoForward, GoUp, LayoutColumns2,
     LayoutColumns3, LayoutGrid4, LayoutRows2, LayoutSingle, MAX_TOOL_SHORTCUTS, MoveToOther,
@@ -159,7 +159,7 @@ fn main() {
             let services = Services {
                 scanner,
                 previews,
-                trash: Arc::new(MacTrash),
+                trash: Arc::new(SystemTrash),
                 config_path,
             };
 

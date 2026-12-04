@@ -171,7 +171,8 @@ pub struct DiskSpace {
     pub available: u64,
 }
 
-/// Ruang disk volume yang memuat `path` (statvfs). Tidak menghitung ruang "purgeable" APFS.
+/// Ruang disk volume yang memuat `path`. Tidak menghitung ruang "purgeable" APFS.
+#[cfg(target_os = "macos")]
 pub fn disk_space(path: &std::path::Path) -> Option<DiskSpace> {
     use std::os::unix::ffi::OsStrExt;
     let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
@@ -184,6 +185,49 @@ pub fn disk_space(path: &std::path::Path) -> Option<DiskSpace> {
     // SAFETY: rc == 0 → struktur terisi.
     let st = unsafe { st.assume_init() };
     // Lebar tipe field statvfs berbeda antar platform (macOS: blok u32, ukuran u64).
+    let frsize: u64 = st.f_frsize;
+    Some(DiskSpace {
+        total: u64::from(st.f_blocks) * frsize,
+        available: u64::from(st.f_bavail) * frsize,
+    })
+}
+
+/// Windows: `GetDiskFreeSpaceExW` (jumlah byte, bukan blok).
+#[cfg(target_os = "windows")]
+pub fn disk_space(path: &std::path::Path) -> Option<DiskSpace> {
+    let dir = crate::sys::wpath(path).ok()?;
+    let mut free: u64 = 0;
+    let mut total: u64 = 0;
+    let mut _total_free: u64 = 0;
+    // SAFETY: pointer ke variabel u64 valid; string folder valid.
+    unsafe {
+        windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(
+            &dir,
+            Some(&mut free),
+            Some(&mut total),
+            Some(&mut _total_free),
+        )
+    }
+    .ok()?;
+    Some(DiskSpace {
+        total,
+        available: free,
+    })
+}
+
+/// Unix selain macOS: statvfs.
+#[cfg(all(unix, not(target_os = "macos")))]
+pub fn disk_space(path: &std::path::Path) -> Option<DiskSpace> {
+    use std::os::unix::ffi::OsStrExt;
+    let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    let mut st = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+    // SAFETY: `c` C string valid; `st` diisi oleh statvfs jika berhasil (rc == 0).
+    let rc = unsafe { libc::statvfs(c.as_ptr(), st.as_mut_ptr()) };
+    if rc != 0 {
+        return None;
+    }
+    // SAFETY: rc == 0 → struktur terisi.
+    let st = unsafe { st.assume_init() };
     let frsize: u64 = st.f_frsize;
     Some(DiskSpace {
         total: u64::from(st.f_blocks) * frsize,

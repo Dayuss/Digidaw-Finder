@@ -14,10 +14,10 @@ use std::collections::HashMap;
 use digidaw_finder_index::{CancelToken, DirWatcher, NameIndex, ScanError, Scanner, SharedIndex};
 use futures::StreamExt;
 use gpui::{
-    App, AppContext, Bounds, Context, Entity, FocusHandle, Focusable, MouseButton, MouseDownEvent,
-    MouseMoveEvent, Pixels, Point, ScrollStrategy, Subscription, Task, UniformListScrollHandle,
-    Window, WindowBounds, WindowHandle, WindowKind, WindowOptions, div, point, prelude::*, px,
-    size,
+    AnyElement, App, AppContext, Bounds, Context, Entity, FocusHandle, Focusable, MouseButton,
+    MouseDownEvent, MouseMoveEvent, Pixels, Point, ScrollStrategy, Subscription, Task,
+    UniformListScrollHandle, Window, WindowBounds, WindowHandle, WindowKind, WindowOptions,
+    deferred, div, point, prelude::*, px, size,
 };
 
 use crate::keymap::*;
@@ -89,6 +89,8 @@ pub struct MainView {
     pub(crate) columns: crate::views::ColumnCache,
     /// Dropdown toolbar yang sedang terbuka.
     pub(crate) toolbar_menu: Option<crate::toolbar_menu::ToolbarMenu>,
+    /// Titik klik kanan terakhir (posisi window) untuk penempatan context menu.
+    pub(crate) ctx_pos: gpui::Point<gpui::Pixels>,
     pub(crate) compare_cancel: CancelToken,
     pub(crate) rename_inputs: Option<crate::power_ui::RenameInputs>,
     _volume_poll: Task<()>,
@@ -164,6 +166,7 @@ impl MainView {
             widths: crate::views::PaneWidths::new(MAX_PANES),
             columns: crate::views::ColumnCache::default(),
             toolbar_menu: None,
+            ctx_pos: gpui::point(px(0.), px(0.)),
             compare_cancel: CancelToken::new(),
             rename_inputs: None,
             _volume_poll: volume_poll,
@@ -414,6 +417,13 @@ impl MainView {
         if action == Action::CloseModal && self.toolbar_menu.take().is_some() {
             cx.notify();
             return;
+        }
+        // Aksi apa pun selain membuka menu menutup context menu yang terbuka.
+        if !matches!(
+            action,
+            Action::ShowContextMenu { .. } | Action::CloseContextMenu
+        ) {
+            self.state.context_menu = None;
         }
         self.dispatch(action, cx);
         self.sync_modal_focus(window, cx);
@@ -1080,8 +1090,33 @@ impl Render for MainView {
                     )
                     .child(status),
             )
+            .children(self.render_context_overlay(&theme, cx))
             .children(modal)
             .child(notices)
+    }
+}
+
+impl MainView {
+    /// Context menu mengambang di titik klik kanan; `None` bila tidak terbuka.
+    ///
+    /// Elemen menu dibangun di luar `deferred()` (listener tidak boleh dibuat selama
+    /// deferred drawing — GPUI panic `defer_draw during deferred drawing`).
+    fn render_context_overlay(&mut self, theme: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let menu = self.state.context_menu.as_ref()?.clone();
+        let positioned = div()
+            .absolute()
+            .left(self.ctx_pos.x)
+            .top(self.ctx_pos.y)
+            .child(self.render_context_menu(&menu, theme, cx));
+        Some(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .child(deferred(positioned).with_priority(3))
+                .into_any_element(),
+        )
     }
 }
 

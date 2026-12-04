@@ -599,12 +599,14 @@ mod tests {
         let h = tmp.path();
         let proj = h.join("code/app");
         fs::create_dir_all(&proj).unwrap();
+        // Escape backslash agar key path valid di JSON (pemisah Windows).
+        let proj_key = proj.display().to_string().replace('\\', "\\\\");
         fs::write(
             h.join(".claude.json"),
             format!(
                 r#"{{"mcpServers":{{"g":{{"command":"a"}}}},
                    "projects":{{"{}":{{"mcpServers":{{"p":{{"command":"b"}}}}}}}}}}"#,
-                proj.display()
+                proj_key
             ),
         )
         .unwrap();

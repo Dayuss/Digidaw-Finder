@@ -38,6 +38,37 @@ mod tests {
     use super::*;
     use std::fs;
 
+    /// Buat symlink di temp yang mendukungnya; test dilewati (bukan gagal) jika tidak.
+    #[allow(unused)]
+    fn symlink(target: &Path, link: &Path) -> bool {
+        #[cfg(unix)]
+        {
+            if std::os::unix::fs::symlink(target, link).is_err() {
+                eprintln!("skipped: cannot create symlink");
+                return false;
+            }
+            true
+        }
+        #[cfg(windows)]
+        {
+            let ok = if target.is_dir() {
+                std::os::windows::fs::symlink_dir(target, link)
+            } else {
+                std::os::windows::fs::symlink_file(target, link)
+            };
+            if ok.is_err() {
+                eprintln!("skipped: cannot create symlink (need Developer Mode)");
+                return false;
+            }
+            true
+        }
+        #[cfg(not(any(unix, windows)))]
+        {
+            let _ = (target, link);
+            false
+        }
+    }
+
     #[test]
     fn lists_dirs_skips_links_and_hidden() {
         let tmp = tempfile::tempdir().unwrap();
@@ -45,7 +76,7 @@ mod tests {
         fs::create_dir(root.join("Backup")).unwrap();
         fs::create_dir(root.join("Archive")).unwrap();
         fs::create_dir(root.join(".timemachine")).unwrap();
-        std::os::unix::fs::symlink("/", root.join("Macintosh HD")).unwrap();
+        symlink(Path::new("/"), &root.join("Macintosh HD"));
         let names: Vec<_> = list_volumes(root).into_iter().map(|v| v.name).collect();
         assert_eq!(names, ["Archive", "Backup"]);
         assert!(list_volumes(&root.join("missing")).is_empty());

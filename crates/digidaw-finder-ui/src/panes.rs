@@ -631,6 +631,21 @@ impl MainView {
                             this.arm_drag(pane_ix, ix, ev);
                         }),
                     )
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                            this.ctx_pos = ev.position;
+                            window.focus(&this.browser_focus);
+                            this.act(
+                                Action::ShowContextMenu {
+                                    pane: pane_ix,
+                                    item: Some(ix),
+                                },
+                                window,
+                                cx,
+                            );
+                        }),
+                    )
                     .on_click(cx.listener(move |this, ev: &ClickEvent, window, cx| {
                         window.focus(&this.browser_focus);
                         if ev.click_count() >= 2 {
@@ -769,6 +784,25 @@ impl MainView {
                     if this.state.active != pane_ix {
                         this.act(Action::FocusPane(pane_ix), window, cx);
                     }
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                    this.ctx_pos = ev.position;
+                    window.focus(&this.browser_focus);
+                    if this.state.active != pane_ix {
+                        this.act(Action::FocusPane(pane_ix), window, cx);
+                    }
+                    // Klik di latar: menu untuk folder panel (tanpa item).
+                    this.act(
+                        Action::ShowContextMenu {
+                            pane: pane_ix,
+                            item: None,
+                        },
+                        window,
+                        cx,
+                    );
                 }),
             )
             .relative()

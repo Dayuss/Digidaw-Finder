@@ -2,6 +2,7 @@
 
 mod agents_ui;
 mod cleanup_ui;
+mod context_menu;
 mod dev_ui;
 mod devices_ui;
 pub mod format;

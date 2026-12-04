@@ -273,19 +273,31 @@ mod tests {
             skip_existing: true,
         };
         let plan = plan_import(&items, &opts, &exists);
+        // Bandingkan komponen, bukan display string (pemisah berbeda antar OS).
         let got: Vec<(String, bool)> = plan
             .iter()
-            .map(|s| (s.target().display().to_string(), s.skip.is_some()))
+            .map(|s| {
+                let t = s.target();
+                (
+                    format!(
+                        "{}/{}",
+                        // /p vs \p normalisasi sederhana: pakai komponen terakhir & folder.
+                        t.parent().unwrap().file_name().unwrap().to_string_lossy(),
+                        t.file_name().unwrap().to_string_lossy()
+                    ),
+                    s.skip.is_some(),
+                )
+            })
             .collect();
         assert_eq!(
             got,
             [
-                ("/p/2024-02/IMG_1.HEIC".to_string(), true),
-                ("/p/2024-02/IMG_2 2.HEIC".to_string(), false),
-                ("/p/Undated/IMG_3.MOV".to_string(), false),
-                ("/p/2024-03/IMG_4.JPG".to_string(), false),
-                ("/p/2024-03/IMG_4 2.JPG".to_string(), false),
-                ("/p/2024-03/_evil_name".to_string(), false),
+                ("2024-02/IMG_1.HEIC".to_string(), true),
+                ("2024-02/IMG_2 2.HEIC".to_string(), false),
+                ("Undated/IMG_3.MOV".to_string(), false),
+                ("2024-03/IMG_4.JPG".to_string(), false),
+                ("2024-03/IMG_4 2.JPG".to_string(), false),
+                ("2024-03/_evil_name".to_string(), false),
             ]
         );
 
@@ -295,9 +307,9 @@ mod tests {
             skip_existing: false,
             ..opts
         };
-        let exists_flat = |p: &Path| (p == Path::new("/p/IMG_1.HEIC")).then_some(100);
+        let exists_flat = |p: &Path| (p == dest.join("IMG_1.HEIC")).then_some(100);
         let plan = plan_import(&items[..1], &flat, &exists_flat);
-        assert_eq!(plan[0].target(), PathBuf::from("/p/IMG_1 2.HEIC"));
+        assert_eq!(plan[0].target(), dest.join("IMG_1 2.HEIC"));
         assert!(plan[0].skip.is_none());
     }
 

@@ -138,6 +138,29 @@ Setiap tahap ditutup dengan task "Milestone": `cargo fmt`, `cargo clippy -- -D w
 - [x] **D1 Redesign UI (Hallmark · tema Console)** — token warna/font di `theme.rs` (graphite/paper), 52 ikon garis menggantikan emoji, nilai terukur dalam SF Mono, panel bergaris tipis, chip tombol keyboard; perbaikan kolom daftar file yang tidak sejajar. Lihat ADR 0008. _(diverifikasi lewat screenshot: semua halaman, mode terang, dua panel, Peek, Drop Shelf, modal rename/konfirmasi, pratinjau Markdown; hook QA `DIGIDAW_FINDER_VIEW`/`DIGIDAW_FINDER_DIR`/`DIGIDAW_FINDER_FILE` tidak menyimpan config)_
 - [x] **D2 Toolbar ringkas** — 9 tombol ikon (4 mode tampilan + 5 layout) dan tombol file tersembunyi digabung menjadi dua dropdown: **View** (as Icons/List/Columns/Gallery + Show hidden files) dan **Layout** (5 susunan panel + layout tersimpan + Save current layout…); tiap item punya ikon, shortcut, dan ✓ pilihan aktif; klik di luar atau Esc menutup. _(screenshot: tertutup, menu View, menu Layout)_
 
+## Windows (ADR 0012) — Fase 0 selesai 2026-12-04
+
+- [x] **W0 Compile di Windows** — `cargo check/test/clippy/fmt/build` semua hijau di
+  Windows 11 x64 (rustc 1.99.1 MSVC): asumsi Unix di core/index diluruskan (`MoveFileW`/
+  `CopyFileW` no-overwrite, `GetDiskFreeSpaceExW`, `same_file` via canonicalize, atime
+  portabel), modul `platform/windows` stub eksplisit (system Win32 berfungsi: memori,
+  baterai, kapasitas, monitor, registry), alias netral `SystemTrash`/`SystemSummary`,
+  GPUI `windows-manifest` aktif (ADR 0002), font Segoe UI/Consolas, `OpenTool` per-OS,
+  test digate per-OS. Smoke run: window terbuka & render.
+- [x] **W0.1 Recycle Bin Windows** — `WindowsTrash` live: `SHFileOperationW(FOF_ALLOWUNDO)`,
+  lokasi undo dicari dari metadata `$I` (path asli UTF-16) → undo satu langkah via `revert`.
+  Terverifikasi test live end-to-end (trash 2 file → undo → kembali). Gotcha `\\?\` dan
+  root `$Recycle.Bin` terdokumentasi di ADR 0012. Smart Clean/Downloads/Trash berfungsi.
+- [ ] **W1 Fase 1 platform** — clipboard `CF_HDROP`,
+  drag-out `IDropSource`, thumbnail `IShellItemImageFactory`+WIC, PDF (WinRT vs PDFium),
+  path config/cache per-OS, atribut hidden Windows, `file_index` untuk dedup hardlink.
+  dep: W0
+- [ ] **W2 Keymap & istilah Windows** — binding `ctrl-*` eksplisit (Alt+Left/Right,
+  Delete, Ctrl+H…), label "Recycle Bin"/"File Explorer", banner FDA disembunyikan.
+  dep: W1
+- [ ] **W3 CI matrix macOS+Windows + packaging** (MSIX/WiX/NSIS + code signing; ADR).
+  dep: W1
+
 ## Tahap 6: Opsional (tunda sampai diminta)
 
 - [ ] **T6.1 Spike iPhone** — ImageCaptureCore via objc2: deteksi perangkat, daftar media. _(kode selesai, ADR 0010; delegate terdaftar & jalur tanpa perangkat terverifikasi; tinggal uji dengan iPhone tersambung)_

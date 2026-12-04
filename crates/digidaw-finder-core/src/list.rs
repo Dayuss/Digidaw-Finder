@@ -56,6 +56,37 @@ mod tests {
     use super::*;
     use std::fs;
 
+    /// Buat symlink di temp yang mendukungnya; test dilewati (bukan gagal) jika tidak.
+    #[allow(unused)]
+    fn symlink(target: &Path, link: &Path) -> bool {
+        #[cfg(unix)]
+        {
+            if std::os::unix::fs::symlink(target, link).is_err() {
+                eprintln!("skipped: cannot create symlink");
+                return false;
+            }
+            true
+        }
+        #[cfg(windows)]
+        {
+            let ok = if target.is_dir() {
+                std::os::windows::fs::symlink_dir(target, link)
+            } else {
+                std::os::windows::fs::symlink_file(target, link)
+            };
+            if ok.is_err() {
+                eprintln!("skipped: cannot create symlink (need Developer Mode)");
+                return false;
+            }
+            true
+        }
+        #[cfg(not(any(unix, windows)))]
+        {
+            let _ = (target, link);
+            false
+        }
+    }
+
     fn names(l: &Listing) -> Vec<String> {
         let mut v: Vec<_> = l.nodes.iter().map(|n| n.name.clone()).collect();
         v.sort();
@@ -70,15 +101,24 @@ mod tests {
         fs::create_dir(p.join("sub")).unwrap();
         fs::write(p.join("sub/inner.txt"), b"x").unwrap();
         fs::write(p.join(".hidden"), b"").unwrap();
-        std::os::unix::fs::symlink(p.join("sub"), p.join("link")).unwrap();
-        std::os::unix::fs::symlink(p.join("nope"), p.join("broken")).unwrap();
+        let have_links =
+            symlink(&p.join("sub"), &p.join("link")) && symlink(&p.join("nope"), &p.join("broken"));
 
         let l = list_dir(p, &ListOptions::default()).unwrap();
-        assert_eq!(names(&l), ["a.txt", "broken", "link", "sub"]);
-        assert!(l.skipped.is_empty());
+        if have_links {
+            assert_eq!(names(&l), ["a.txt", "broken", "link", "sub"]);
+            assert!(l.skipped.is_empty());
+        } else {
+            assert_eq!(names(&l), ["a.txt", "sub"]);
+            assert!(l.skipped.is_empty());
+        }
 
         let l = list_dir(p, &ListOptions { show_hidden: true }).unwrap();
-        assert_eq!(names(&l), [".hidden", "a.txt", "broken", "link", "sub"]);
+        if have_links {
+            assert_eq!(names(&l), [".hidden", "a.txt", "broken", "link", "sub"]);
+        } else {
+            assert_eq!(names(&l), [".hidden", "a.txt", "sub"]);
+        }
     }
 
     #[test]

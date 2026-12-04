@@ -727,18 +727,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn save_is_atomic_and_keeps_permissions() {
+    fn save_is_atomic() {
+        let tmp = tempfile::tempdir().unwrap();
+        let p = tmp.path().join("notes.md");
+        std::fs::write(&p, "old").unwrap();
+        save_atomic(&p, "# new\n").unwrap();
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "# new\n");
+        // Tidak ada file sementara yang tertinggal.
+        assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn save_keeps_permissions() {
         use std::os::unix::fs::PermissionsExt;
         let tmp = tempfile::tempdir().unwrap();
         let p = tmp.path().join("notes.md");
         std::fs::write(&p, "old").unwrap();
         std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600)).unwrap();
         save_atomic(&p, "# new\n").unwrap();
-        assert_eq!(std::fs::read_to_string(&p).unwrap(), "# new\n");
         let mode = std::fs::metadata(&p).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o600);
-        // Tidak ada file sementara yang tertinggal.
-        assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 1);
     }
 
     #[test]

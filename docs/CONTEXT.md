@@ -63,32 +63,34 @@ Legenda: ✅ ada & teruji, ⚠️ ada tapi terbatas/belum teruji, ❌ belum ada.
 
 | Kemampuan | macOS | Windows | Catatan singkat |
 |---|---|---|---|
-| Build workspace | ✅ | ❌ | Crate `platform` kosong di Windows; ada asumsi Unix di `core`/`index` |
-| Trash / Recycle Bin | ✅ | ❌ | macOS `NSFileManager`; Windows belum ada |
-| Clipboard file (copy/paste) | ✅ | ❌ | macOS `NSPasteboard`; Windows butuh `CF_HDROP` |
-| Drag file keluar | ✅ | ❌ | macOS `NSDraggingSource`; Windows butuh `IDropSource`/`DoDragDrop` |
+| Build workspace | ✅ | ✅ Fase 0 | check/clippy/test/build hijau di Windows 11 x64 (ADR 0012, 2026-12-04) |
+| Trash / Recycle Bin | ✅ | ✅ | Windows `SHFileOperationW(FOF_ALLOWUNDO)` + pelacakan `$I` untuk undo (ADR 0012); satu undo per batch |
+| Clipboard file (copy/paste) | ✅ | ❌ | macOS `NSPasteboard`; Windows stub (`CF_HDROP` = Fase 1) |
+| Drag file keluar | ✅ | ❌ | macOS `NSDraggingSource`; Windows stub (`IDropSource`/`DoDragDrop` = Fase 1) |
 | Drop file masuk | ✅ (GPUI) | ⚠️ | Dukungan drop GPUI di Windows harus diverifikasi |
-| Thumbnail | ✅ Quick Look | ❌ | Windows: `IShellItemImageFactory` / WIC |
-| Pratinjau PDF | ✅ PDFKit | ❌ | Windows: PDFium atau WinRT `PdfDocument` |
-| Info sistem (About) | ✅ | ❌ | Windows: registry, `GlobalMemoryStatusEx`, WMI, dll. |
-| Baterai | ✅ IOKit | ❌ | Windows: `GetSystemPowerStatus` + WMI |
-| Keamanan (SIP/FileVault/Gatekeeper/Firewall) | ✅ | ❌ | Sebagian tidak punya padanan semantik |
-| Full Disk Access | ✅ | ❌ | Windows tidak punya konsep ini |
-| Volume & eject | ✅ `/Volumes` | ❌ | Windows: drive letters + `DeviceIoControl` |
+| Thumbnail | ✅ Quick Look | ❌ | Windows stub (`IShellItemImageFactory`/WIC = Fase 1) |
+| Pratinjau PDF | ✅ PDFKit | ❌ | Windows stub (PDFium vs WinRT = keputusan terbuka) |
+| Info sistem (About) | ✅ | ⚠️ | Windows live: memori, baterai, kapasitas, monitor, versi OS; keamanan `None` jujur |
+| Baterai | ✅ IOKit | ⚠️ | Windows `GetSystemPowerStatus`; health/siklus butuh WMI (Fase 1) |
+| Keamanan (SIP/FileVault/Gatekeeper/Firewall) | ✅ | ❌ | Tidak punya padanan semantik; Windows `None` |
+| Full Disk Access | ✅ | ❌ | Windows tidak punya konsep; `has_full_disk_access` = `true` (banner disembunyikan) |
+| Volume & eject | ✅ `/Volumes` | ❌ | Windows stub (`DeviceIoControl` = Fase 1); daftar volume masih `/Volumes` |
 | iCloud Drive | ✅ | ❌ | Windows: OneDrive (opsional) |
-| iPhone/kamera | ⚠️ belum uji hardware | ❌ | Windows: WPD/MTP; bisa dimulai dengan `Unsupported` |
-| Config & cache path | ✅ macOS | ❌ | Masih hardcode `~/Library/...` |
-| Font & tema | ✅ SF Pro/SF Mono | ❌ | Windows: Segoe UI / Cascadia Mono |
-| Keybinding | ✅ Cmd | ⚠️ | Ctrl hanya untuk copy/cut/paste; sebagian besar masih `cmd-*` |
-| Watcher file | ✅ FSEvents | ⚠️ | `notify` mendukung Windows, tetapi belum diuji |
-| Scan/index/cari | ✅ | ⚠️ | Logika portabel, tetapi ada `std::os::unix` di beberapa file |
-| Compare/sync/rename massal | ✅ | ⚠️ | Logika portabel; perlu uji path & nama Windows |
-| Markdown viewer/editor | ✅ | ⚠️ | Perlu uji permission & atomic save di Windows |
+| iPhone/kamera | ⚠️ belum uji hardware | ❌ | Windows stub `Unsupported` (WPD = Fase 1, bisa tetap disembunyikan) |
+| Config & cache path | ✅ macOS | ❌ | Masih hardcode `~/Library/...` (Fase 1) |
+| Font & tema | ✅ SF Pro/SF Mono | ✅ | Segoe UI + Consolas via DirectWrite (ADR 0012) |
+| Keybinding | ✅ Cmd | ⚠️ | `cmd-*` dipetakan GPUI ke Ctrl; audit binding Windows penuh = Fase 3 |
+| Watcher file | ✅ FSEvents | ⚠️ | `notify` mendukung Windows, belum diuji perilaku penuh |
+| Scan/index/cari | ✅ | ✅ | Fase 0 selesai; test hijau di Windows |
+| Compare/sync/rename massal | ✅ | ✅ (logic) | Portabel; eksekusi file via sys.rs no-overwrite Windows |
+| Markdown viewer/editor | ✅ | ⚠️ | Logic portabel; atomic save + permission digate per OS |
 | Git & dev caches | ✅ | ❌ | Banyak konsep/path khusus macOS |
 
-**Kesimpulan status:** fondasi domain (core/index) sebagian besar portabel, tetapi lapisan
-sistem, path, font, keymap, dan beberapa API file belum. Pekerjaan Windows harus dimulai dari
-"membuat compile", bukan langsung fitur.
+**Kesimpulan status:** Fase 0 Windows **selesai** (2026-12-04):
+workspace compile, test hijau, dan aplikasi berjalan di Windows; primitif file no-overwrite
+sudah native Win32. Yang belum: fitur platform Windows (Recycle Bin, clipboard, drag,
+thumbnail, PDF, eject, WPD), path config/cache per-OS, dan keymap/istilah Windows —
+semuanya stub eksplisit yang jujur melaporkan belum didukung. Rencana: ADR 0012.
 
 ---
 

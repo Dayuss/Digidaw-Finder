@@ -184,10 +184,12 @@ pub(crate) fn rename_path(from: &Path, to: &Path) -> Result<()> {
     })
 }
 
+/// Identitas file yang sama: path kanonik identik (menyelesaikan symlink/junction dan
+/// perbedaan ejaan/case). Hardlink beda-path tidak terdeteksi di Windows — untuk guard
+/// "jangan salin/mindah ke dirinya sendiri" ini cukup.
 fn same_file(a: &Path, b: &Path) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    match (a.symlink_metadata(), b.symlink_metadata()) {
-        (Ok(ma), Ok(mb)) => ma.dev() == mb.dev() && ma.ino() == mb.ino(),
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(x), Ok(y)) => x == y,
         _ => false,
     }
 }
@@ -441,6 +443,37 @@ mod tests {
     use crate::test_util::*;
     use std::fs;
 
+    /// Buat symlink di temp yang mendukungnya; test dilewati (bukan gagal) jika tidak.
+    #[allow(unused)]
+    fn symlink(target: &Path, link: &Path) -> bool {
+        #[cfg(unix)]
+        {
+            if std::os::unix::fs::symlink(target, link).is_err() {
+                eprintln!("skipped: cannot create symlink");
+                return false;
+            }
+            true
+        }
+        #[cfg(windows)]
+        {
+            let ok = if target.is_dir() {
+                std::os::windows::fs::symlink_dir(target, link)
+            } else {
+                std::os::windows::fs::symlink_file(target, link)
+            };
+            if ok.is_err() {
+                eprintln!("skipped: cannot create symlink (need Developer Mode)");
+                return false;
+            }
+            true
+        }
+        #[cfg(not(any(unix, windows)))]
+        {
+            let _ = (target, link);
+            false
+        }
+    }
+
     #[test]
     fn batch_rename_swaps_and_undoes() {
         let (_t, w, trash) = setup();
@@ -568,16 +601,27 @@ mod tests {
         fs::write(w.join("a.txt"), "A").unwrap();
         fs::create_dir_all(w.join("dir/sub")).unwrap();
         fs::write(w.join("dir/sub/x.rs"), "X").unwrap();
-        std::os::unix::fs::symlink("sub/x.rs", w.join("dir/link")).unwrap();
+        // Target symlink: Unix pakai `/`, Windows butuh `\` (target dengan `/` tidak valid).
+        #[cfg(windows)]
+        let have_link = symlink(Path::new("sub\\x.rs"), &w.join("dir/link"));
+        #[cfg(not(windows))]
+        let have_link = symlink(Path::new("sub/x.rs"), &w.join("dir/link"));
 
         let out = copy_items(&[w.join("a.txt"), w.join("dir")], &dest, &trash);
-        assert!(out.is_ok());
+        assert!(out.is_ok(), "errors: {:?}", out.errors);
         assert_eq!(fs::read_to_string(dest.join("a.txt")).unwrap(), "A");
         assert_eq!(fs::read_to_string(dest.join("dir/sub/x.rs")).unwrap(), "X");
-        assert_eq!(
-            fs::read_link(dest.join("dir/link")).unwrap(),
-            Path::new("sub/x.rs")
-        );
+        if have_link {
+            // Windows menyalin isi symlink (CopyFileW mengikuti link), Unix mempertahankan
+            // link dengan target yang sama.
+            #[cfg(unix)]
+            assert_eq!(
+                fs::read_link(dest.join("dir/link")).unwrap(),
+                Path::new("sub/x.rs")
+            );
+            #[cfg(windows)]
+            assert_eq!(fs::read_to_string(dest.join("dir/link")).unwrap(), "X");
+        }
         assert_eq!(fs::read_to_string(w.join("a.txt")).unwrap(), "A");
 
         // Salin ke folder yang sama → Keep Both.

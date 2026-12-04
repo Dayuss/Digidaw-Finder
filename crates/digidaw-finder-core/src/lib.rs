@@ -58,8 +58,8 @@ pub use search::{
 };
 pub use sort::{SortDirection, SortKey, SortSpec, natural_cmp, sort_nodes};
 pub use state::{
-    Action, AppState, BatchRenameState, CompareState, DropMode, Effect, FileClipboard, FileOp,
-    Modal, Notice, NoticeKind, OpResult, View, execute, is_markdown,
+    Action, AppState, BatchRenameState, CompareState, ContextMenu, DropMode, Effect, FileClipboard,
+    FileOp, Modal, Notice, NoticeKind, OpResult, View, execute, is_markdown,
 };
 pub use trash::{DirTrash, Trash};
 pub use undo::Step;

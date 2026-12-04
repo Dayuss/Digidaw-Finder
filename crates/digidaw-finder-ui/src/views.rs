@@ -304,6 +304,17 @@ impl MainView {
                         this.arm_drag(pane_ix, ix, ev);
                     }),
                 )
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                        this.ctx_pos = ev.position;
+                        this.act(
+                            Action::ShowContextMenu { pane: pane_ix, item: Some(ix) },
+                            window,
+                            cx,
+                        );
+                    }),
+                )
                 .on_click(Self::on_item_click(pane_ix, ix, cx));
             tiles.push((ix, tile.into_any_element()));
         }
@@ -581,6 +592,17 @@ impl MainView {
                                     this.arm_drag(pane_ix, ix, ev);
                                 }),
                             )
+                            .on_mouse_down(
+                                MouseButton::Right,
+                                cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                                    this.ctx_pos = ev.position;
+                                    this.act(
+                                        Action::ShowContextMenu { pane: pane_ix, item: Some(ix) },
+                                        window,
+                                        cx,
+                                    );
+                                }),
+                            )
                             .on_click(Self::on_item_click(pane_ix, ix, cx))
                             .into_any_element()
                     })
@@ -725,6 +747,17 @@ impl MainView {
                         MouseButton::Left,
                         cx.listener(move |this, ev: &MouseDownEvent, _, _| {
                             this.arm_drag(pane_ix, ix, ev);
+                        }),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                            this.ctx_pos = ev.position;
+                            this.act(
+                                Action::ShowContextMenu { pane: pane_ix, item: Some(ix) },
+                                window,
+                                cx,
+                            );
                         }),
                     )
                     .on_click(Self::on_item_click(pane_ix, ix, cx)),

@@ -42,12 +42,32 @@ pub struct OpenTool {
 }
 
 impl OpenTool {
+    /// Tool untuk membuka aplikasi: `open -a` di macOS; di Windows program dijalankan
+    /// langsung (path absolut, tanpa shell) — `open -a` tidak ada di sana.
     fn app(name: &str, app: &str, shortcut: &str) -> Self {
-        Self {
-            name: name.into(),
-            program: "/usr/bin/open".into(),
-            args: vec!["-a".into(), app.into(), "{path}".into()],
-            shortcut: Some(shortcut.into()),
+        #[cfg(target_os = "macos")]
+        {
+            Self {
+                name: name.into(),
+                program: "/usr/bin/open".into(),
+                args: vec!["-a".into(), app.into(), "{path}".into()],
+                shortcut: Some(shortcut.into()),
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = app;
+            // Windows tidak punya `open -a`. Default: buka folder di Explorer via path
+            // absolut dari `%WINDIR%` (aturan repo: program dijalankan dengan path absolut).
+            let windir = std::env::var_os("WINDIR")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+            Self {
+                name: name.into(),
+                program: windir.join("explorer.exe"),
+                args: vec!["{path}".into()],
+                shortcut: Some(shortcut.into()),
+            }
         }
     }
 
@@ -427,8 +447,16 @@ mod tests {
     fn open_tool_arguments_are_separate() {
         let t = OpenTool::app("Terminal", "Terminal", "cmd-alt-t");
         let args = t.args_for(Path::new("/Users/me/my project; rm -rf"));
-        assert_eq!(args, ["-a", "Terminal", "/Users/me/my project; rm -rf"]);
-        assert_eq!(t.app_name(), Some("Terminal"));
+        if cfg!(target_os = "macos") {
+            assert_eq!(args, ["-a", "Terminal", "/Users/me/my project; rm -rf"]);
+            assert_eq!(t.app_name(), Some("Terminal"));
+        } else {
+            // Tanpa shell: path pengguna menjadi satu argumen utuh.
+            assert_eq!(args, ["/Users/me/my project; rm -rf"]);
+            assert!(t.program.is_absolute(), "program must be absolute");
+            assert_eq!(t.program.file_name().unwrap(), "explorer.exe");
+            assert_eq!(t.app_name(), None);
+        }
     }
 
     #[test]

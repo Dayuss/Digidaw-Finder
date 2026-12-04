@@ -30,11 +30,14 @@ use objc2_foundation::{
 // ---- Ringkasan & memori -----------------------------------------------------------------------
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct MacSummary {
+pub struct SystemSummary {
     pub model: Option<String>,
     pub chip: Option<String>,
     pub os_version: Option<String>,
 }
+
+/// Nama lama saat macOS-only; dipertahankan agar call site/test lama tidak pecah.
+pub type MacSummary = SystemSummary;
 
 fn sysctl_string(name: &str) -> Option<String> {
     let c = std::ffi::CString::new(name).ok()?;
@@ -91,8 +94,8 @@ fn sysctl_u64(name: &str) -> Option<u64> {
     (rc == 0).then_some(value)
 }
 
-pub fn summary() -> MacSummary {
-    MacSummary {
+pub fn summary() -> SystemSummary {
+    SystemSummary {
         model: sysctl_string("hw.model"),
         chip: sysctl_string("machdep.cpu.brand_string"),
         os_version: Some(

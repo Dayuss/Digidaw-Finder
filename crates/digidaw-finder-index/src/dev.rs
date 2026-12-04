@@ -2,10 +2,9 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::Read;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime};
 
 use digidaw_finder_core::{CleanCategory, Suggestion};
 use ignore::{WalkBuilder, WalkState};
@@ -377,10 +376,7 @@ fn first_existing(candidates: &[PathBuf]) -> Option<PathBuf> {
 fn latest_atime(paths: &[PathBuf]) -> Option<SystemTime> {
     paths
         .iter()
-        .filter_map(|p| {
-            let secs = u64::try_from(std::fs::metadata(p).ok()?.atime()).ok()?;
-            Some(UNIX_EPOCH + Duration::from_secs(secs))
-        })
+        .filter_map(|p| std::fs::metadata(p).ok()?.accessed().ok())
         .max()
 }
 
@@ -665,12 +661,29 @@ mod tests {
 
     #[test]
     fn launch_reports_failures_without_shell() {
+        // Program absolut yang keluar sukses tanpa argumen.
+        #[cfg(unix)]
         assert!(launch(Path::new("/usr/bin/true"), &[]).is_ok());
+        #[cfg(windows)]
+        {
+            let cmd = PathBuf::from(std::env::var_os("ComSpec").unwrap_or("cmd.exe".into()));
+            assert!(launch(&cmd, &["/c".into(), "exit 0".into()]).is_ok());
+        }
         assert!(launch(Path::new("true"), &[]).is_err(), "relative path");
         // Argumen dengan karakter shell diteruskan apa adanya, tidak ditafsirkan.
+        // Program absolut yang pasti menerima argumen nama file.
+        let ls = if cfg!(windows) {
+            PathBuf::from(std::env::var_os("WINDIR").unwrap_or("C:\\Windows".into()))
+                .join("System32\\where.exe")
+        } else {
+            PathBuf::from("/bin/ls")
+        };
         let err = launch(
-            Path::new("/bin/ls"),
-            &["/nonexistent; touch /tmp/digidaw-finder-pwned".into()],
+            &ls,
+            &[
+                "/nonexistent; touch /tmp/digidaw-finder-pwned".into(),
+                "/definitely-not-exists-xyzzy".into(),
+            ],
         )
         .unwrap_err();
         assert!(err.contains("nonexistent"), "{err}");

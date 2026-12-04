@@ -165,9 +165,10 @@ mod tests {
         fs::create_dir(r.join("clash")).unwrap();
 
         let got = compare_dirs(&l, &r, &CancelToken::new()).unwrap();
+        // Normalisasi pemisah agar assertion sama di semua OS.
         let view: Vec<(String, CompareStatus)> = got
             .iter()
-            .map(|e| (e.rel.to_string_lossy().into_owned(), e.status))
+            .map(|e| (e.rel.to_string_lossy().replace('\\', "/"), e.status))
             .collect();
         use CompareStatus as S;
         assert_eq!(

@@ -13,12 +13,30 @@
 
 use gpui::{App, Global, Hsla, WindowAppearance, rgb, rgba};
 
-/// Font isi (sans sistem macOS).
+/// Font isi (sans sistem).
+#[cfg(target_os = "macos")]
 pub const FONT_BODY: &str = ".SystemUIFont";
-/// Font untuk nilai terukur (ukuran, tanggal, jumlah, path teknis, kode). Dimuat dari
-/// `/System/Library/Fonts/SFNSMono.ttf` saat start; jika gagal, `FONT_MONO_FALLBACK`.
+#[cfg(target_os = "windows")]
+pub const FONT_BODY: &str = "Segoe UI";
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+pub const FONT_BODY: &str = "sans-serif";
+
+/// Font untuk nilai terukur (ukuran, tanggal, jumlah, path teknis, kode). Di macOS dimuat
+/// dari `/System/Library/Fonts/SFNSMono.ttf` saat start; jika gagal, `FONT_MONO_FALLBACK`.
+/// Di Windows DirectWrite menemukan font sistem by name (Consolas sejak Windows 7).
+#[cfg(target_os = "macos")]
 pub const FONT_MONO: &str = ".SF NS Mono";
+#[cfg(target_os = "windows")]
+pub const FONT_MONO: &str = "Consolas";
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+pub const FONT_MONO: &str = "monospace";
+
+#[cfg(target_os = "macos")]
 pub const FONT_MONO_FALLBACK: &str = "Menlo";
+#[cfg(target_os = "windows")]
+pub const FONT_MONO_FALLBACK: &str = "Segoe UI";
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+pub const FONT_MONO_FALLBACK: &str = "monospace";
 
 /// Skala tipe aplikasi (rasio ~1.15, tetap).
 pub mod size {
@@ -172,16 +190,26 @@ impl Theme {
     }
 }
 
-/// Muat SF Mono sistem agar `FONT_MONO` tersedia. Mengembalikan nama family yang dipakai.
+/// Muat font mono agar `FONT_MONO` tersedia. Mengembalikan nama family yang dipakai.
 pub fn load_fonts(cx: &mut App) -> &'static str {
-    let path = "/System/Library/Fonts/SFNSMono.ttf";
-    let loaded = std::fs::read(path)
-        .ok()
-        .is_some_and(|bytes| cx.text_system().add_fonts(vec![bytes.into()]).is_ok());
-    if loaded {
+    #[cfg(target_os = "macos")]
+    {
+        let path = "/System/Library/Fonts/SFNSMono.ttf";
+        let loaded = std::fs::read(path)
+            .ok()
+            .is_some_and(|bytes| cx.text_system().add_fonts(vec![bytes.into()]).is_ok());
+        if loaded {
+            FONT_MONO
+        } else {
+            FONT_MONO_FALLBACK
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        // Windows: DirectWrite menemukan font sistem by name; tidak ada file yang perlu
+        // dimuat. (Jika "Consolas" hilang, family fallback UI menanganinya.)
+        let _ = cx;
         FONT_MONO
-    } else {
-        FONT_MONO_FALLBACK
     }
 }
 
