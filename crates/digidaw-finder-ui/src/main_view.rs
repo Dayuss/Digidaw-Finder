@@ -70,6 +70,10 @@ pub struct MainView {
     pub(crate) shelf: Option<WindowHandle<ShelfView>>,
     pub(crate) thumbs: Thumbs,
     pub(crate) counts: HashMap<PathBuf, Option<usize>>,
+    /// Tag Finder per file; `None` = sedang dibaca.
+    pub(crate) tags: HashMap<PathBuf, Option<Vec<String>>>,
+    /// Ikon aplikasi untuk dialog "Open With".
+    pub(crate) app_icons: HashMap<PathBuf, Arc<gpui::Image>>,
     pub(crate) peek: Option<PeekView>,
     pub(crate) index: SharedIndex,
     pub(crate) index_task: Option<Task<()>>,
@@ -151,6 +155,8 @@ impl MainView {
             shelf: None,
             thumbs: Thumbs::new(),
             counts: HashMap::new(),
+            tags: HashMap::new(),
+            app_icons: HashMap::new(),
             peek: None,
             index: Arc::new(parking_lot::RwLock::new(NameIndex::default())),
             index_task: None,
@@ -494,6 +500,7 @@ impl MainView {
                 show_hidden,
                 sort,
             } => {
+                self.tags.retain(|p, _| p.parent() != Some(dir.as_path()));
                 self.refresh_git(dir.clone(), cx);
                 self.forget_columns(&dir);
                 let dir_for_counts = dir.clone();
@@ -727,6 +734,16 @@ impl MainView {
             }
             Effect::ShowShelf(show) => self.show_shelf(show, cx),
             Effect::CopyText(text) => cx.write_to_clipboard(gpui::ClipboardItem::new_string(text)),
+            Effect::OpenWith(path) => {
+                if digidaw_finder_platform::SUPPORTS_APP_LIST {
+                    let apps = digidaw_finder_platform::apps_for(&path);
+                    self.load_app_icons(&apps, cx);
+                    self.dispatch(Action::AppsListed { path, apps }, cx);
+                } else {
+                    self.open_with(None, &path, cx);
+                }
+            }
+            Effect::ToggleTag { paths, tag } => self.toggle_tag(paths, tag, cx),
             Effect::LoadInfo(path) => {
                 let rx = self
                     .services
@@ -741,6 +758,103 @@ impl MainView {
                 .detach();
             }
         }
+    }
+
+    pub(crate) fn open_with(&mut self, app: Option<&Path>, path: &Path, cx: &mut Context<Self>) {
+        let (program, args) = digidaw_finder_platform::open_with_command(app, path);
+        self.launch_effect("Open With".into(), program, args, cx);
+    }
+
+    fn load_app_icons(&mut self, apps: &[PathBuf], cx: &mut Context<Self>) {
+        let missing: Vec<_> = apps
+            .iter()
+            .filter(|a| !self.app_icons.contains_key(*a))
+            .cloned()
+            .collect();
+        for app in missing {
+            let job = app.clone();
+            let rx = self
+                .services
+                .previews
+                .run(move || digidaw_finder_platform::app_icon(&job));
+            cx.spawn(async move |this, cx| {
+                if let Ok(Some(png)) = rx.await {
+                    let _ = this.update(cx, |this, cx| {
+                        let image = gpui::Image::from_bytes(gpui::ImageFormat::Png, png);
+                        this.app_icons.insert(app, Arc::new(image));
+                        cx.notify();
+                    });
+                }
+            })
+            .detach();
+        }
+    }
+
+    pub(crate) fn file_tags(&mut self, path: &Path, cx: &mut Context<Self>) -> Vec<String> {
+        if !digidaw_finder_platform::SUPPORTS_TAGS {
+            return Vec::new();
+        }
+        if let Some(v) = self.tags.get(path) {
+            return v.clone().unwrap_or_default();
+        }
+        self.tags.insert(path.to_path_buf(), None);
+        let job = path.to_path_buf();
+        let rx = self
+            .services
+            .previews
+            .run(move || digidaw_finder_platform::read_tags(&job));
+        let key = path.to_path_buf();
+        cx.spawn(async move |this, cx| {
+            if let Ok(tags) = rx.await {
+                let _ = this.update(cx, |this, cx| {
+                    this.tags.insert(key, Some(tags));
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+        Vec::new()
+    }
+
+    /// Pasang tag ke semua item; bila semuanya sudah punya, lepas.
+    fn toggle_tag(&mut self, paths: Vec<PathBuf>, tag: &'static str, cx: &mut Context<Self>) {
+        let job = paths.clone();
+        let rx = self.services.scanner.run(move || {
+            let current: Vec<_> = job
+                .iter()
+                .map(|p| digidaw_finder_platform::read_tags(p))
+                .collect();
+            let remove = current.iter().all(|t| t.iter().any(|t| t == tag));
+            let mut error = None;
+            for (path, mut tags) in job.iter().zip(current) {
+                tags.retain(|t| t != tag);
+                if !remove {
+                    tags.push(tag.to_string());
+                }
+                if let Err(e) = digidaw_finder_platform::write_tags(path, &tags) {
+                    error = Some(e);
+                }
+            }
+            error
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(error) = rx.await {
+                let _ = this.update(cx, |this, cx| {
+                    for path in &paths {
+                        this.tags.remove(path);
+                    }
+                    if let Some(e) = error {
+                        let action = Action::Notify {
+                            kind: NoticeKind::Error,
+                            text: format!("Could not set tag: {e}"),
+                        };
+                        this.dispatch(action, cx);
+                    }
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
     }
 
     fn watch(&mut self, pane: usize, dir: PathBuf, cx: &mut Context<Self>) {
@@ -906,6 +1020,10 @@ fn input_defaults(modal: &Modal) -> (String, &'static str, std::ops::Range<usize
             };
             (original.clone(), "", 0..end)
         }
+        Modal::NewFile { suggested, .. } => {
+            let end = suggested.rfind('.').unwrap_or(suggested.len());
+            (suggested.clone(), "", 0..end)
+        }
         Modal::NewFolder { suggested, .. }
         | Modal::SaveLayout { suggested }
         | Modal::NewWorkspace { suggested } => (suggested.clone(), "", 0..suggested.len()),
@@ -1015,6 +1133,11 @@ impl Render for MainView {
             Search => Action::OpenSearch,
             Peek => Action::TogglePeek,
             GetInfo => Action::GetInfo,
+            NewTab => Action::NewTab,
+            CloseTab => Action::CloseActiveTab,
+            NextTab => Action::CycleTab(1),
+            PrevTab => Action::CycleTab(-1),
+            Duplicate => Action::Duplicate,
             SelectAll => Action::SelectAll,
             ToggleHidden => Action::ToggleHidden,
             Reload => Action::Reload { pane: this.state.active },

@@ -9,6 +9,7 @@
 
 pub mod drag;
 pub mod eject;
+pub mod files;
 pub mod input;
 pub mod iphone;
 pub mod pasteboard;

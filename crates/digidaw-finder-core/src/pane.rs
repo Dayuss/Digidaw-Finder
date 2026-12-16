@@ -576,6 +576,11 @@ impl PaneState {
         }
     }
 
+    /// Dipakai saat ganti tab: generasi harus tetap naik agar hasil scan tab lama ditolak.
+    pub fn continue_generation(&mut self, after: u64) {
+        self.generation = after;
+    }
+
     pub fn select_all(&mut self) {
         self.selected = self.nodes.iter().map(|n| n.path.clone()).collect();
     }

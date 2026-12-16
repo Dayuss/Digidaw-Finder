@@ -240,6 +240,7 @@ impl MainView {
                 },
                 cx,
             );
+            let tags = self.file_tags(&node.path, cx);
             let is_cursor = active && cursor == Some(ix) && !selected;
             let folder = node.is_navigable().then(|| node.path.clone());
             let renaming = active && self.inline_rename() == Some(node.path.as_path());
@@ -287,6 +288,7 @@ impl MainView {
                         .child(middle_ellipsis(&node.name, 26))
                         .into_any_element()
                 })
+                .children(crate::tags::tag_dots(&tags))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, ev: &MouseDownEvent, _, _| {

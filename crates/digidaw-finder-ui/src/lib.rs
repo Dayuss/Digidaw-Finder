@@ -20,6 +20,7 @@ mod previews;
 mod search_ui;
 mod shelf;
 mod sidebar;
+mod tags;
 pub mod text_area;
 pub mod text_input;
 pub mod theme;

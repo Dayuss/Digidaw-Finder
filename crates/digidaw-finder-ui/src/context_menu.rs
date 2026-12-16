@@ -15,6 +15,8 @@ enum Entry {
         action: Action,
     },
     Separator,
+    /// Deretan warna tag Finder.
+    Tags,
 }
 
 fn item(label: impl Into<String>, action: Action) -> Entry {
@@ -52,6 +54,8 @@ impl MainView {
                         move_items: false,
                     },
                 ),
+                item("New File", Action::BeginNewFile),
+                item("New Tab", Action::NewTab),
                 item("Select All", Action::SelectAll),
                 Entry::Separator,
             ];
@@ -73,6 +77,7 @@ impl MainView {
         if !single {
             // Seleksi campuran: hanya aksi yang berlaku untuk semuanya.
         } else if node.is_navigable() {
+            v.push(item("Open in New Tab", Action::OpenInNewTab(path.clone())));
             if other_pane {
                 let pane = (menu.pane + 1) % self.state.panes.len();
                 v.push(item(
@@ -95,14 +100,12 @@ impl MainView {
                     "Show Package Contents",
                     Action::NavigateActive(path.clone()),
                 )),
-                // Aplikasi bawaan macOS untuk arsip langsung mengekstrak.
-                FileKind::Archive if digidaw_finder_platform::RENAME_ON_ENTER => {
-                    v[0] = item("Extract", Action::OpenCursor);
-                }
+                FileKind::Archive => v[0] = item("Extract Here", Action::Extract),
                 FileKind::DiskImage => v[0] = item("Mount", Action::OpenCursor),
                 FileKind::Installer => v[0] = item("Install", Action::OpenCursor),
                 _ => {}
             }
+            v.push(item("Open With…", Action::OpenWith));
             v.push(item("Quick Look", Action::TogglePeek));
             if is_markdown(&path) {
                 v.push(item("Open as Markdown", Action::OpenMarkdown(path.clone())));
@@ -121,6 +124,15 @@ impl MainView {
         v.push(item("Cut", Action::CutSelection));
         v.push(item("Copy Path", Action::CopyPath));
         v.push(Entry::Separator);
+        v.push(item("Duplicate", Action::Duplicate));
+        v.push(item(
+            if single {
+                "Compress".to_string()
+            } else {
+                format!("Compress {count} Items")
+            },
+            Action::Compress,
+        ));
         let rename = if single {
             "Rename".to_string()
         } else {
@@ -135,6 +147,10 @@ impl MainView {
                 format!("Add to “{}”", ws.name),
                 Action::AddSelectionToWorkspace(ix),
             ));
+        }
+        if digidaw_finder_platform::SUPPORTS_TAGS {
+            v.push(Entry::Separator);
+            v.push(Entry::Tags);
         }
         v.push(Entry::Separator);
         let trash = if single {
@@ -188,6 +204,7 @@ impl MainView {
             }));
         for (ix, e) in self.context_entries(menu).into_iter().enumerate() {
             m = match e {
+                Entry::Tags => m.child(self.tag_picker(theme, cx)),
                 Entry::Separator => m.child(div().my_1().h(px(1.)).bg(theme.border)),
                 Entry::Item {
                     glyph,
@@ -289,7 +306,7 @@ mod tests {
                     .into_iter()
                     .filter_map(|e| match e {
                         Entry::Item { label, .. } => Some(label),
-                        Entry::Separator => None,
+                        Entry::Separator | Entry::Tags => None,
                     })
                     .collect::<Vec<_>>()
             })
@@ -300,8 +317,9 @@ mod tests {
         let markdown = labels(1.);
         assert!(has(&markdown, "Open as Markdown") && !has(&markdown, "Pin to Drop Shelf"));
         let zip = labels(2.);
-        assert!(has(&zip, "Quick Look") && !has(&zip, "Open as Markdown"));
+        assert!(has(&zip, "Extract Here") && !has(&zip, "Open as Markdown"));
+        assert!(has(&zip, "Duplicate") && has(&zip, "Compress") && has(&zip, "Open With…"));
         let background = labels(8.);
-        assert!(has(&background, "New Folder") && !has(&background, "Move to Trash"));
+        assert!(has(&background, "New File") && !has(&background, "Move to Trash"));
     }
 }

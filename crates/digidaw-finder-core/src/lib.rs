@@ -2,6 +2,7 @@
 //!
 //! Crate ini tidak bergantung pada UI. Kemampuan platform (Trash) masuk lewat trait [`Trash`].
 
+mod archive;
 mod batch_rename;
 mod cleanup;
 mod compare;
@@ -64,7 +65,7 @@ pub use search::{
 pub use sort::{SortDirection, SortKey, SortSpec, natural_cmp, sort_nodes};
 pub use state::{
     Action, AppState, BatchRenameState, CompareState, ContextMenu, DropMode, Effect, FileClipboard,
-    FileOp, Modal, Notice, NoticeKind, OpResult, View, execute, is_markdown,
+    FileOp, Modal, Notice, NoticeKind, OpResult, TabSet, View, execute, is_markdown,
 };
 pub use trash::{DirTrash, Trash};
 pub use undo::Step;

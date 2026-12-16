@@ -37,6 +37,11 @@ actions!(
         Search,
         Peek,
         GetInfo,
+        NewTab,
+        CloseTab,
+        NextTab,
+        PrevTab,
+        Duplicate,
         SelectAll,
         ToggleHidden,
         Reload,
@@ -101,6 +106,11 @@ pub fn bindings() -> Vec<KeyBinding> {
         KeyBinding::new("pageup", PageUp, b),
         KeyBinding::new("pagedown", PageDown, b),
         KeyBinding::new("secondary-i", GetInfo, b),
+        KeyBinding::new("secondary-t", NewTab, b),
+        KeyBinding::new("secondary-w", CloseTab, b),
+        KeyBinding::new("ctrl-tab", NextTab, b),
+        KeyBinding::new("ctrl-shift-tab", PrevTab, b),
+        KeyBinding::new("secondary-d", Duplicate, b),
         KeyBinding::new("secondary-down", Open, b),
         KeyBinding::new("secondary-up", GoUp, b),
         KeyBinding::new("secondary-[", GoBack, b),
@@ -224,7 +234,9 @@ mod tests {
     fn tool_shortcuts_from_config_are_validated() {
         use digidaw_finder_core::{Config, OpenTool};
         let mut tools = Config::with_home(std::path::Path::new("/h")).open_tools;
-        assert_eq!(super::tool_bindings(&tools).0.len(), 3);
+        let defaults = tools.len();
+        assert_eq!(super::tool_bindings(&tools).0.len(), defaults);
+        tools.truncate(3);
         tools.push(OpenTool {
             name: "Bad".into(),
             program: "/usr/bin/open".into(),

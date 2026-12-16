@@ -248,11 +248,18 @@ impl Config {
             layouts: Vec::new(),
             workspaces: Vec::new(),
             shelf: vec![home.join("Desktop"), home.join("Downloads")],
-            open_tools: vec![
-                OpenTool::app("Terminal", "Terminal", "cmd-alt-t"),
-                OpenTool::app("Visual Studio Code", "Visual Studio Code", "cmd-alt-e"),
-                OpenTool::app("Zed", "Zed", "cmd-alt-z"),
-            ],
+            open_tools: {
+                let mut tools = vec![
+                    OpenTool::app("Terminal", "Terminal", "cmd-alt-t"),
+                    OpenTool::app("Visual Studio Code", "Visual Studio Code", "cmd-alt-e"),
+                    OpenTool::app("Zed", "Zed", "cmd-alt-z"),
+                ];
+                // Hanya macOS: lokasi pasang OpenIDEA di Windows belum diketahui.
+                if cfg!(target_os = "macos") {
+                    tools.push(OpenTool::app("OpenIDEA", "OpenIDEA", "cmd-alt-i"));
+                }
+                tools
+            },
             list_columns: crate::interact::default_columns(),
             bookmarks: vec![BookmarkCollection {
                 name: "Reading list".into(),

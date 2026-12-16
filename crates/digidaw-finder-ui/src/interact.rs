@@ -9,9 +9,9 @@ use digidaw_finder_core::{
 };
 use gpui::{
     Animation, AnimationExt, AnyElement, App, Context, Div, DragMoveEvent, ElementId,
-    ExternalPaths, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point,
-    Render, ScrollDelta, ScrollWheelEvent, Stateful, Task, TouchPhase, Window, div, ease_out_quint,
-    point, prelude::*, px,
+    ExternalPaths, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, PathPromptOptions,
+    Pixels, Point, Render, ScrollDelta, ScrollWheelEvent, Stateful, Task, TouchPhase, Window, div,
+    ease_out_quint, point, prelude::*, px,
 };
 
 use crate::main_view::MainView;
@@ -353,6 +353,27 @@ impl MainView {
             };
             self.act(action, window, cx);
         }
+    }
+
+    // ---- Open With ------------------------------------------------------------------------
+
+    pub(crate) fn choose_app(&mut self, file: PathBuf, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Open".into()),
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(apps))) = rx.await {
+                let _ = this.update(cx, |this, cx| {
+                    if let Some(app) = apps.first() {
+                        this.open_with(Some(app), &file, cx);
+                    }
+                });
+            }
+        })
+        .detach();
     }
 
     // ---- Typeahead ------------------------------------------------------------------------
@@ -697,5 +718,75 @@ mod tests {
             Modifiers::default(),
         );
         assert_eq!(current(cx), dir, "tombol samping mouse");
+    }
+
+    #[gpui::test]
+    fn tabs_duplicate_new_file_and_open_with(cx: &mut TestAppContext) {
+        cx.executor().allow_parking();
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("files");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "x").unwrap();
+        let mut config = Config::with_home(tmp.path());
+        config.panes = vec![dir.clone(), dir.clone()];
+        let services = Services {
+            scanner: Scanner::new().unwrap(),
+            previews: Scanner::new().unwrap(),
+            trash: Arc::new(DirTrash::new(tmp.path().join("trash")).unwrap()),
+            config_path: None,
+        };
+        cx.update(|cx| {
+            crate::bind_keys(cx, &[]);
+        });
+        let (view, cx) =
+            cx.add_window_view(|window, cx| MainView::new(config, None, services, window, cx));
+        view.update_in(cx, |v, window, cx| {
+            v.act(Action::NavigateActive(dir.clone()), window, cx);
+            v.act(Action::SetViewMode(ViewMode::List), window, cx);
+        });
+        let wait = |cx: &mut VisualTestContext, done: &dyn Fn(&mut VisualTestContext) -> bool| {
+            for _ in 0..300 {
+                cx.run_until_parked();
+                if done(cx) {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            panic!("menunggu terlalu lama");
+        };
+        let idle = |cx: &mut VisualTestContext, rows: usize| {
+            view.read_with(cx, |v, _| {
+                v.state.busy.is_none() && v.state.active_pane().nodes().len() == rows
+            })
+        };
+        wait(cx, &|cx| idle(cx, 1));
+
+        cx.simulate_keystrokes("secondary-t");
+        view.read_with(cx, |v, _| assert_eq!(v.state.tab_count(0), 2));
+        wait(cx, &|cx| idle(cx, 1));
+        cx.simulate_keystrokes("ctrl-tab");
+        view.read_with(cx, |v, _| assert_eq!(v.state.active_tab(0), 0));
+        cx.simulate_keystrokes("secondary-w");
+        view.read_with(cx, |v, _| assert_eq!(v.state.tab_count(0), 1));
+        wait(cx, &|cx| idle(cx, 1));
+
+        cx.simulate_keystrokes("down secondary-d");
+        wait(cx, &|cx| dir.join("a 2.txt").exists() && idle(cx, 2));
+
+        view.update_in(cx, |v, window, cx| v.act(Action::BeginNewFile, window, cx));
+        cx.run_until_parked();
+        cx.simulate_keystrokes("n enter");
+        wait(cx, &|cx| dir.join("n.txt").exists() && idle(cx, 3));
+
+        cx.simulate_keystrokes("home");
+        view.update_in(cx, |v, window, cx| v.act(Action::OpenWith, window, cx));
+        cx.run_until_parked();
+        if digidaw_finder_platform::SUPPORTS_APP_LIST {
+            view.read_with(cx, |v, _| {
+                assert!(matches!(v.state.modal, Some(Modal::OpenWith { .. })));
+            });
+            cx.simulate_keystrokes("escape");
+            view.read_with(cx, |v, _| assert!(v.state.modal.is_none()));
+        }
     }
 }

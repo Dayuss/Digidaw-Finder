@@ -8,6 +8,7 @@ use std::ops::Range;
 use gpui::{ObjectFit, img, uniform_list};
 
 use crate::format;
+use crate::icons::{Icon, icon};
 use crate::main_view::MainView;
 use crate::previews::{Peek, PeekContent};
 use crate::theme::Theme;
@@ -96,6 +97,109 @@ impl MainView {
                 .child(title(format!("Rename “{original}”")))
                 .children(self.input.clone())
                 .child(keys(&[("Enter", "rename"), ("Esc", "cancel"), ("⌘Z", "undo later")], cx)),
+            Modal::NewFile { dir, .. } => card
+                .child(title(format!(
+                    "New file in “{}”",
+                    dir.file_name().map_or("/".into(), |n| n.to_string_lossy())
+                )))
+                .children(self.input.clone())
+                .child(keys(&[("Enter", "create"), ("Esc", "cancel")], cx)),
+            Modal::OpenWith { path, apps } => {
+                let name = path
+                    .file_name()
+                    .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                let row = |ix: usize, lead: AnyElement, label: String| {
+                    div()
+                        .id(("app", ix))
+                        .px_2()
+                        .h(px(34.))
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .gap_2p5()
+                        .rounded_md()
+                        .cursor_pointer()
+                        .text_size(px(13.))
+                        .hover(|s| s.bg(theme.hover))
+                        .child(
+                            div()
+                                .size(px(22.))
+                                .flex()
+                                .flex_none()
+                                .items_center()
+                                .justify_center()
+                                .child(lead),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .text_ellipsis()
+                                .child(label),
+                        )
+                };
+                let line = || div().my_1().h(px(1.)).flex_none().bg(theme.border);
+                let mut list = div()
+                    .id("app-list")
+                    .max_h(px(360.))
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col();
+                // Aplikasi bawaan ada di urutan pertama.
+                for (ix, app) in apps.iter().enumerate() {
+                    let label = app
+                        .file_stem()
+                        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                    let lead = match self.app_icons.get(app) {
+                        Some(image) => img(image.clone()).size(px(22.)).into_any_element(),
+                        None => icon(Icon::App, 16., theme.text_muted).into_any_element(),
+                    };
+                    let (app, path) = (app.clone(), path.clone());
+                    let entry = row(ix, lead, label)
+                        .when(ix == 0, |d| {
+                            d.child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(theme.text_muted)
+                                    .child("Default"),
+                            )
+                        })
+                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                            this.act(Action::CloseModal, window, cx);
+                            this.open_with(Some(&app), &path, cx);
+                        }));
+                    list = list.child(entry);
+                    if ix == 0 && apps.len() > 1 {
+                        list = list.child(line());
+                    }
+                }
+                let target = path.clone();
+                let lead = icon(Icon::Folder, 16., theme.text_muted).into_any_element();
+                let other = row(apps.len(), lead, "Other…".into()).on_click(cx.listener(
+                    move |this, _: &ClickEvent, window, cx| {
+                        this.act(Action::CloseModal, window, cx);
+                        this.choose_app(target.clone(), cx);
+                    },
+                ));
+                card.w(px(360.))
+                    .gap_2()
+                    .track_focus(&self.modal_focus)
+                    .child(title("Open with".to_string()))
+                    .child(
+                        div()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .text_size(px(11.))
+                            .text_color(theme.text_muted)
+                            .child(name),
+                    )
+                    .when(!apps.is_empty(), |d| d.child(list).child(line()))
+                    .child(other)
+                    .child(keys(&[("Esc", "cancel")], cx))
+            }
             Modal::NewFolder { dir, .. } => card
                 .child(title(format!(
                     "New folder in “{}”",

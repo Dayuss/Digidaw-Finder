@@ -19,6 +19,7 @@ use gpui::{
 use crate::format;
 use crate::icons::{Icon, icon};
 use crate::main_view::MainView;
+use crate::tags::tag_dots;
 use crate::theme::{Theme, metric, mono, size};
 use crate::toolbar_menu::ToolbarMenu;
 use crate::widgets::{kbd, tip};
@@ -300,6 +301,74 @@ impl MainView {
         grid.into_any_element()
     }
 
+    fn render_tabs(&self, pane_ix: usize, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let current = self.state.active_tab(pane_ix);
+        let tabs = self
+            .state
+            .tab_dirs(pane_ix)
+            .into_iter()
+            .enumerate()
+            .map(|(tab, dir)| {
+                let label = dir
+                    .file_name()
+                    .map_or_else(|| "/".into(), |n| n.to_string_lossy().into_owned());
+                div()
+                    .id(("tab", tab))
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .px_2()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .border_r_1()
+                    .border_color(theme.border)
+                    .cursor_pointer()
+                    .hover(|s| s.bg(theme.hover))
+                    .when(tab == current, |d| d.bg(theme.bg).text_color(theme.text))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .child(label),
+                    )
+                    .child(
+                        div()
+                            .id(("tab-close", tab))
+                            .size(px(16.))
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(3.))
+                            .hover(|s| s.bg(theme.hover))
+                            .child(icon(Icon::X, 10., theme.text_muted))
+                            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                                cx.stop_propagation();
+                                this.act(Action::CloseTab { pane: pane_ix, tab }, window, cx);
+                            })),
+                    )
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        window.focus(&this.browser_focus);
+                        this.act(Action::SelectTab { pane: pane_ix, tab }, window, cx);
+                    }))
+            });
+        div()
+            .h(px(28.))
+            .flex_none()
+            .flex()
+            .bg(theme.toolbar_bg)
+            .border_b_1()
+            .border_color(theme.border)
+            .text_size(px(size::LABEL))
+            .text_color(theme.text_muted)
+            .children(tabs)
+            .into_any_element()
+    }
+
     fn render_path_bar(&self, pane_ix: usize, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let pane = &self.state.panes[pane_ix];
         let active = pane_ix == self.state.active && self.state.panes.len() > 1;
@@ -480,6 +549,10 @@ impl MainView {
                 .collect(),
             None => return Vec::new(),
         };
+        let tags: Vec<Vec<String>> = visible
+            .iter()
+            .map(|(_, n)| self.file_tags(&n.path, cx))
+            .collect();
         let extras: Vec<(Option<Arc<Image>>, Option<usize>)> = visible
             .iter()
             .map(|(_, n)| {
@@ -503,7 +576,8 @@ impl MainView {
         visible
             .iter()
             .zip(extras)
-            .map(|((ix, node), (thumb, count))| {
+            .zip(tags)
+            .map(|(((ix, node), (thumb, count)), tags)| {
                 let ix = *ix;
                 let selected = pane.is_selected(ix);
                 let (bg, fg): (Option<Hsla>, Hsla) = match (selected, active) {
@@ -636,7 +710,8 @@ impl MainView {
                                     .child(node.name.clone())
                                     .into_any_element()
                             })
-                            .when(in_cloud, |d| d.child(icon(Icon::Cloud, 13., theme.cool))),
+                            .when(in_cloud, |d| d.child(icon(Icon::Cloud, 13., theme.cool)))
+                            .children(tag_dots(&tags)),
                     )
                     .children(
                         columns
@@ -872,6 +947,9 @@ impl MainView {
             )
             .relative()
             .child(self.width_probe(pane_ix))
+            .when(self.state.tab_count(pane_ix) > 1, |d| {
+                d.child(self.render_tabs(pane_ix, theme, cx))
+            })
             .child(self.render_path_bar(pane_ix, theme, cx))
             .when(mode == ViewMode::List, |d| {
                 d.child(self.render_header(pane_ix, theme, cx))

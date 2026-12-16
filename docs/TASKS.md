@@ -156,6 +156,12 @@ Kode selesai 2026-12-14. Centang = teruji otomatis; sisanya menunggu uji manual.
 
 - [x] **Gestur back/forward** (2026-12-16) — geser dua jari di List & Icons, tombol samping mouse. _(teruji headless; rasa di trackpad belum dicoba)_
 
+- [x] **Tab per panel** (2026-12-16) — ⌘T, ⌘W, Ctrl+Tab, "Open in New Tab". Belum disimpan saat keluar. _(teruji reducer & headless)_
+- [x] **Duplicate (⌘D) & New File** — tidak menimpa, bisa di-undo. _(teruji)_
+- [x] **Compress ZIP & Extract** — lewat `tar` (bsdtar) bawaan, tanpa dependensi; bisa di-undo. _(teruji macOS; Windows belum)_
+- [ ] **Open With** — macOS daftar aplikasi + "Other…"; Windows dialog sistem. Peluncuran belum dicoba.
+- [ ] **Tag warna (macOS)** — menu klik kanan, titik di List & Icons. _(baca/tulis teruji; tampilan belum dicek)_
+
 ## Desain
 
 - [x] **D1 Redesign UI (Hallmark · tema Console)** — token warna/font di `theme.rs` (graphite/paper), 52 ikon garis menggantikan emoji, nilai terukur dalam SF Mono, panel bergaris tipis, chip tombol keyboard; perbaikan kolom daftar file yang tidak sejajar. Lihat ADR 0008. _(diverifikasi lewat screenshot: semua halaman, mode terang, dua panel, Peek, Drop Shelf, modal rename/konfirmasi, pratinjau Markdown; hook QA `DIGIDAW_FINDER_VIEW`/`DIGIDAW_FINDER_DIR`/`DIGIDAW_FINDER_FILE` tidak menyimpan config)_

@@ -8,12 +8,15 @@ use std::path::{Path, PathBuf};
 
 use std::collections::HashSet;
 
+use crate::archive;
 use crate::batch_rename::RenameRule;
 use crate::cleanup::{CleanCategory, PlanItem, Suggestion};
 use crate::compare::{CompareEntry, SyncCopy, SyncDirection};
 use crate::config::{Config, LinkPreview};
 use crate::interact::{COLUMN_WIDTHS, ColumnKind, FileInfo, ListColumn, normalize_columns};
+use crate::layout::MAX_PANES;
 use crate::layout::{LayoutKind, SavedLayout};
+use crate::node::FileKind;
 use crate::node::FsNode;
 use crate::ops::{self, validate_name};
 use crate::pane::{PaneState, SelectMode, ViewMode};
@@ -72,6 +75,15 @@ pub enum Modal {
         dir: PathBuf,
         suggested: String,
     },
+    NewFile {
+        dir: PathBuf,
+        suggested: String,
+    },
+    /// Pilih aplikasi untuk membuka `path`.
+    OpenWith {
+        path: PathBuf,
+        apps: Vec<PathBuf>,
+    },
     Search,
     Peek,
     SaveLayout {
@@ -109,6 +121,7 @@ impl Modal {
             self,
             Modal::Rename { .. }
                 | Modal::NewFolder { .. }
+                | Modal::NewFile { .. }
                 | Modal::Search
                 | Modal::SaveLayout { .. }
                 | Modal::NewWorkspace { .. }
@@ -190,6 +203,19 @@ pub enum FileOp {
         dir: PathBuf,
         name: String,
     },
+    NewFile {
+        dir: PathBuf,
+        name: String,
+    },
+    Duplicate {
+        paths: Vec<PathBuf>,
+    },
+    Compress {
+        paths: Vec<PathBuf>,
+    },
+    Extract {
+        archive: PathBuf,
+    },
     /// Pindahkan tiap file ke folder tujuannya (folder dibuat bila perlu). Satu langkah undo.
     Organize {
         moves: Vec<(PathBuf, PathBuf)>,
@@ -216,6 +242,10 @@ impl FileOp {
             Self::Trash { paths } => format!("Moving {} to Trash…", n(paths)),
             Self::Rename { .. } => "Renaming…".into(),
             Self::NewFolder { .. } => "Creating folder…".into(),
+            Self::NewFile { .. } => "Creating file…".into(),
+            Self::Duplicate { paths } => format!("Duplicating {}…", n(paths)),
+            Self::Compress { paths } => format!("Compressing {}…", n(paths)),
+            Self::Extract { .. } => "Extracting…".into(),
             Self::Organize { moves } => format!("Organizing {} files…", moves.len()),
             Self::Sync { copies } => format!("Syncing {} items…", copies.len()),
             Self::BatchRename { renames } => format!("Renaming {} items…", renames.len()),
@@ -251,6 +281,10 @@ pub fn execute(op: &FileOp, trash: &dyn Trash) -> OpResult {
         FileOp::Trash { paths } => from_outcome(ops::trash_items(paths, trash)),
         FileOp::Rename { path, name } => from_result(ops::rename(path, name)),
         FileOp::NewFolder { dir, name } => from_result(ops::create_dir(dir, name).map(Some)),
+        FileOp::NewFile { dir, name } => from_result(archive::create_file(dir, name).map(Some)),
+        FileOp::Duplicate { paths } => from_outcome(archive::duplicate(paths, trash)),
+        FileOp::Compress { paths } => from_result(archive::compress(paths, trash).map(Some)),
+        FileOp::Extract { archive } => from_result(archive::extract(archive, trash).map(Some)),
         FileOp::Organize { moves } => organize(moves, trash),
         FileOp::Sync { copies } => from_outcome(ops::sync_copies(copies, trash)),
         FileOp::BatchRename { renames } => from_outcome(ops::batch_rename(renames)),
@@ -414,6 +448,31 @@ pub enum Action {
     TrashSelected,
     BeginRename,
     BeginNewFolder,
+    BeginNewFile,
+    Duplicate,
+    Compress,
+    /// Ekstrak arsip di kursor.
+    Extract,
+    /// Buka item di kursor dengan aplikasi pilihan.
+    OpenWith,
+    AppsListed {
+        path: PathBuf,
+        apps: Vec<PathBuf>,
+    },
+    /// Pasang/lepas tag warna pada seleksi.
+    ToggleTag(&'static str),
+    NewTab,
+    OpenInNewTab(PathBuf),
+    SelectTab {
+        pane: usize,
+        tab: usize,
+    },
+    CloseTab {
+        pane: usize,
+        tab: usize,
+    },
+    CloseActiveTab,
+    CycleTab(isize),
     /// Konfirmasi modal dengan teks dari input.
     CommitModal(String),
     CloseModal,
@@ -718,6 +777,11 @@ pub enum Effect {
     LoadMarkdown(PathBuf),
     /// Baca metadata → `Action::InfoLoaded`.
     LoadInfo(PathBuf),
+    OpenWith(PathBuf),
+    ToggleTag {
+        paths: Vec<PathBuf>,
+        tag: &'static str,
+    },
 }
 
 /// Isi clipboard file milik Digidaw Finder. `cut` = dipindah (bukan disalin) saat ditempel.
@@ -727,10 +791,20 @@ pub struct FileClipboard {
     pub cut: bool,
 }
 
+/// Kosong = satu tab. Selain itu `stash` sejajar dengan strip tab; slot `current` hanya
+/// tempat titipan (isinya ada di `AppState::panes`).
+#[derive(Debug, Default)]
+pub struct TabSet {
+    pub stash: Vec<PaneState>,
+    pub current: usize,
+}
+
 #[derive(Debug)]
 pub struct AppState {
     pub panes: Vec<PaneState>,
     pub active: usize,
+    /// Tab per panel; isi tab yang aktif ada di `panes`.
+    pub tabs: Vec<TabSet>,
     pub undo: UndoStack,
     pub config: Config,
     /// Label operasi yang sedang berjalan. Operasi lain ditolak selama ini `Some`.
@@ -790,6 +864,9 @@ impl AppState {
         let state = Self {
             panes,
             active: 0,
+            tabs: std::iter::repeat_with(TabSet::default)
+                .take(MAX_PANES)
+                .collect(),
             undo: UndoStack::default(),
             config,
             busy: None,
@@ -869,6 +946,86 @@ impl AppState {
             show_hidden: self.config.show_hidden,
             sort: p.sort(),
         }
+    }
+
+    pub fn tab_count(&self, pane: usize) -> usize {
+        self.tabs[pane].stash.len().max(1)
+    }
+
+    pub fn active_tab(&self, pane: usize) -> usize {
+        self.tabs[pane].current
+    }
+
+    /// Folder tiap tab, untuk judul strip tab.
+    pub fn tab_dirs(&self, pane: usize) -> Vec<PathBuf> {
+        let set = &self.tabs[pane];
+        (0..self.tab_count(pane))
+            .map(|i| match set.stash.get(i) {
+                Some(p) if i != set.current => p.dir().to_path_buf(),
+                _ => self.panes[pane].dir().to_path_buf(),
+            })
+            .collect()
+    }
+
+    fn open_tab(&mut self, dir: PathBuf) -> Vec<Effect> {
+        let pane = self.active;
+        let mut fresh = PaneState::new(dir);
+        fresh.set_mode(self.panes[pane].mode());
+        let set = &mut self.tabs[pane];
+        if set.stash.is_empty() {
+            set.stash.push(PaneState::new(PathBuf::new()));
+        }
+        let at = set.current + 1;
+        set.stash.insert(at, fresh);
+        self.select_tab(pane, at)
+    }
+
+    fn select_tab(&mut self, pane: usize, tab: usize) -> Vec<Effect> {
+        if pane >= self.panes.len() {
+            return Vec::new();
+        }
+        self.active = pane;
+        let set = &mut self.tabs[pane];
+        if tab == set.current || tab >= set.stash.len() {
+            return Vec::new();
+        }
+        let generation = self.panes[pane].generation();
+        std::mem::swap(&mut self.panes[pane], &mut set.stash[set.current]);
+        std::mem::swap(&mut self.panes[pane], &mut set.stash[tab]);
+        set.current = tab;
+        self.panes[pane].continue_generation(generation);
+        self.show_tab(pane)
+    }
+
+    fn close_tab(&mut self, pane: usize, tab: usize) -> Vec<Effect> {
+        if pane >= self.panes.len() || tab >= self.tabs[pane].stash.len() {
+            return Vec::new();
+        }
+        let mut fx = Vec::new();
+        if tab == self.tabs[pane].current {
+            let next = if tab == 0 { 1 } else { tab - 1 };
+            fx = self.select_tab(pane, next);
+        }
+        let set = &mut self.tabs[pane];
+        set.stash.remove(tab);
+        if tab < set.current {
+            set.current -= 1;
+        }
+        if set.stash.len() == 1 {
+            set.stash.clear();
+            set.current = 0;
+        }
+        fx
+    }
+
+    fn show_tab(&mut self, pane: usize) -> Vec<Effect> {
+        let scan = self.reload(pane);
+        let dir = self.panes[pane].dir().to_path_buf();
+        vec![
+            scan,
+            Effect::Watch { pane, dir },
+            Effect::ScrollToCursor { pane },
+        ]
     }
 
     fn after_navigation(&self, pane: usize, changed: bool) -> Vec<Effect> {
@@ -980,7 +1137,11 @@ impl AppState {
     /// Terapkan rename/move folder ke history semua panel.
     fn rebase_panes(&mut self, record: &UndoRecord) {
         for t in moved_transfers(record) {
-            for p in &mut self.panes {
+            for p in self
+                .panes
+                .iter_mut()
+                .chain(self.tabs.iter_mut().flat_map(|s| &mut s.stash))
+            {
                 p.rebase(&t.from, &t.to);
             }
         }
@@ -1037,6 +1198,7 @@ impl AppState {
                 | A::LinkPreviewFetched { .. }
                 | A::CompareFinished { .. }
                 | A::InfoLoaded(_)
+                | A::AppsListed { .. }
         );
         if self.focus_modal_open() && !modal_safe {
             return Vec::new();
@@ -1078,6 +1240,16 @@ impl AppState {
                 | A::TrashSelected
                 | A::BeginRename
                 | A::BeginNewFolder
+                | A::BeginNewFile
+                | A::Duplicate
+                | A::Compress
+                | A::Extract
+                | A::OpenWith
+                | A::ToggleTag(_)
+                | A::NewTab
+                | A::OpenInNewTab(_)
+                | A::CloseActiveTab
+                | A::CycleTab(_)
                 | A::TogglePeek
                 | A::GetInfo
                 | A::TypeSelect(_)
@@ -1369,6 +1541,65 @@ impl AppState {
                     }
                     None => vec![self.notice(NoticeKind::Info, "Select one item to rename")],
                 }
+            }
+            A::BeginNewFile => {
+                let pane = self.active_pane();
+                let taken = |name: &str| pane.listing().iter().any(|n| n.name == name);
+                let suggested = std::iter::once("untitled.txt".to_string())
+                    .chain((2..).map(|i| format!("untitled {i}.txt")))
+                    .find(|n| !taken(n))
+                    .unwrap_or_else(|| "untitled.txt".into());
+                self.modal = Some(Modal::NewFile {
+                    dir: pane.dir().to_path_buf(),
+                    suggested,
+                });
+                Vec::new()
+            }
+            A::Duplicate => match self.selection_or_notice() {
+                Ok(paths) => self.start_op(FileOp::Duplicate { paths }),
+                Err(fx) => fx,
+            },
+            A::Compress => match self.selection_or_notice() {
+                Ok(paths) => self.start_op(FileOp::Compress { paths }),
+                Err(fx) => fx,
+            },
+            A::Extract => match self.active_pane().cursor_node() {
+                Some(n) if n.kind == FileKind::Archive => {
+                    let archive = n.path.clone();
+                    self.start_op(FileOp::Extract { archive })
+                }
+                _ => vec![self.notice(NoticeKind::Info, "Select an archive")],
+            },
+            A::OpenWith => match self.active_pane().cursor_node() {
+                Some(n) => vec![Effect::OpenWith(n.path.clone())],
+                None => vec![self.notice(NoticeKind::Info, "Select a file first")],
+            },
+            A::AppsListed { path, apps } => {
+                if self.modal.is_none() {
+                    self.modal = Some(Modal::OpenWith { path, apps });
+                }
+                Vec::new()
+            }
+            A::ToggleTag(tag) => match self.selection_or_notice() {
+                Ok(paths) => vec![Effect::ToggleTag { paths, tag }],
+                Err(fx) => fx,
+            },
+            A::NewTab => {
+                let dir = self.active_pane().dir().to_path_buf();
+                self.open_tab(dir)
+            }
+            A::OpenInNewTab(dir) => self.open_tab(dir),
+            A::SelectTab { pane, tab } => self.select_tab(pane, tab),
+            A::CloseTab { pane, tab } => self.close_tab(pane, tab),
+            A::CloseActiveTab => {
+                let pane = self.active;
+                self.close_tab(pane, self.active_tab(pane))
+            }
+            A::CycleTab(step) => {
+                let pane = self.active;
+                let count = self.tab_count(pane) as isize;
+                let next = (self.active_tab(pane) as isize + step).rem_euclid(count);
+                self.select_tab(pane, next as usize)
             }
             A::BeginNewFolder => {
                 let pane = self.active_pane();
@@ -2140,6 +2371,13 @@ impl AppState {
                 self.modal = None;
                 self.start_op(FileOp::Rename { path, name: text })
             }
+            Modal::NewFile { dir, .. } => {
+                if let Err(e) = validate_name(&text) {
+                    return vec![self.notice(NoticeKind::Error, e.to_string())];
+                }
+                self.modal = None;
+                self.start_op(FileOp::NewFile { dir, name: text })
+            }
             Modal::NewFolder { dir, .. } => {
                 if let Err(e) = validate_name(&text) {
                     return vec![self.notice(NoticeKind::Error, e.to_string())];
@@ -2148,7 +2386,7 @@ impl AppState {
                 self.start_op(FileOp::NewFolder { dir, name: text })
             }
             Modal::Search => self.activate_search(None, false),
-            Modal::Peek | Modal::Info(_) => {
+            Modal::Peek | Modal::Info(_) | Modal::OpenWith { .. } => {
                 self.modal = None;
                 Vec::new()
             }
@@ -3642,5 +3880,40 @@ mod tests {
         assert!(s.update(Action::TrashSelected).is_empty());
         s.update(Action::CloseModal);
         assert_eq!(s.view, View::Browser);
+    }
+}
+
+#[cfg(test)]
+mod tab_tests {
+    use super::*;
+
+    #[test]
+    fn tabs_keep_their_own_folder_and_reject_old_scans() {
+        let config = Config::with_home(Path::new("/h"));
+        let (mut s, _) = AppState::new(config, Path::new("/h"));
+        s.update(Action::ShowBrowser);
+        s.update(Action::Navigate {
+            pane: 0,
+            path: "/a".into(),
+        });
+        s.update(Action::NewTab);
+        s.update(Action::Navigate {
+            pane: 0,
+            path: "/b".into(),
+        });
+        assert_eq!(s.tab_dirs(0), [PathBuf::from("/a"), PathBuf::from("/b")]);
+        let stale = s.active_pane().generation();
+        s.update(Action::CycleTab(1));
+        assert_eq!(s.active_pane().dir(), Path::new("/a"));
+        assert!(s.active_pane().generation() > stale);
+        s.update(Action::CloseActiveTab);
+        assert_eq!(
+            (s.tab_count(0), s.active_pane().dir()),
+            (1, Path::new("/b"))
+        );
+        assert!(
+            s.update(Action::CloseActiveTab).is_empty(),
+            "tab terakhir tetap"
+        );
     }
 }
