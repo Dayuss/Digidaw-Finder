@@ -2,6 +2,7 @@
 
 pub mod drag;
 pub mod eject;
+pub mod input;
 pub mod iphone;
 pub mod pasteboard;
 pub mod preview;

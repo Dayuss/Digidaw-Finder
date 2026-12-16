@@ -27,6 +27,10 @@ fn keys(items: &[(&'static str, &'static str)], cx: &gpui::App) -> impl IntoElem
 impl MainView {
     pub(crate) fn render_modal(&self, theme: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
         let modal = self.state.modal.as_ref()?;
+        // Nama disunting langsung di daftar: tidak perlu dialog.
+        if self.inline_rename().is_some() {
+            return None;
+        }
         let card = div()
             .w(px(440.))
             .p_4()
@@ -161,6 +165,53 @@ impl MainView {
                 .child(title(format!("Remove collection “{name}”?")))
                 .child(hint("The collection and its links are removed from Digidaw Finder."))
                 .child(confirm_row("Remove", cx)),
+            Modal::Info(info) => {
+                let name = info.path.file_name().map_or_else(
+                    || info.path.display().to_string(),
+                    |n| n.to_string_lossy().into_owned(),
+                );
+                let date = |t: Option<std::time::SystemTime>| format::date(t);
+                let size = match (info.size, info.items) {
+                    (Some(bytes), _) => format::size(bytes),
+                    (None, Some(1)) => "1 item".to_string(),
+                    (None, Some(n)) => format!("{n} items"),
+                    (None, None) => "—".to_string(),
+                };
+                let location = info
+                    .path
+                    .parent()
+                    .map_or_else(String::new, |p| p.display().to_string());
+                let access = if info.readonly {
+                    "Read only"
+                } else {
+                    "Read & write"
+                };
+                let rows = [
+                    ("Kind", if info.is_dir { "Folder" } else { "File" }.to_string()),
+                    ("Size", size),
+                    ("Where", location),
+                    ("Created", date(info.created)),
+                    ("Modified", date(info.modified)),
+                    ("Access", access.to_string()),
+                ];
+                card.track_focus(&self.modal_focus)
+                    .child(title(format!("“{name}” Info")))
+                    .children(rows.map(|(label, value)| {
+                        div()
+                            .flex()
+                            .gap_3()
+                            .text_size(px(12.))
+                            .child(
+                                div()
+                                    .w(px(72.))
+                                    .flex_none()
+                                    .text_color(theme.text_muted)
+                                    .child(label),
+                            )
+                            .child(div().flex_1().min_w_0().child(value))
+                    }))
+                    .child(keys(&[("Esc", "close")], cx))
+            }
             Modal::Peek => {
                 let node = self.state.active_pane().cursor_node()?;
                 let peek = self.peek.as_ref().filter(|p| p.path == node.path);
@@ -198,6 +249,10 @@ impl MainView {
             }
         };
 
+        let card = match modal {
+            Modal::Peek => self.fade_in("peek-fade", card),
+            _ => card.into_any_element(),
+        };
         Some(
             div()
                 .id("modal-backdrop")

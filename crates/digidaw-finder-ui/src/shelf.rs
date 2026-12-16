@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use digidaw_finder_core::{Action, DropMode};
+use digidaw_finder_core::{Action, drop_mode, same_volume};
 use gpui::{
     ClickEvent, Context, ExternalPaths, FontWeight, MouseButton, Subscription, WeakEntity, Window,
     div, prelude::*, px,
@@ -80,12 +80,10 @@ impl Render for ShelfView {
                         let (bg, border) = (theme.accent_soft, theme.accent);
                         move |s, _, _, _| s.bg(bg).border_color(border)
                     })
-                    .on_drop(cx.listener(move |this, paths: &ExternalPaths, window, cx| {
-                        let mode = if window.modifiers().platform {
-                            DropMode::Move
-                        } else {
-                            DropMode::Copy
-                        };
+                    .on_drop(cx.listener(move |this, paths: &ExternalPaths, _, cx| {
+                        let (copy, moving) = digidaw_finder_platform::drag_keys();
+                        let same = paths.paths().first().is_some_and(|p| same_volume(p, &dest));
+                        let mode = drop_mode(same, copy, moving);
                         let action = Action::DropPaths {
                             paths: paths.paths().to_vec(),
                             dest: dest.clone(),

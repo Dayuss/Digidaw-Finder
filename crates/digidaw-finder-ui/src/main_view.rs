@@ -15,9 +15,9 @@ use digidaw_finder_index::{CancelToken, DirWatcher, NameIndex, ScanError, Scanne
 use futures::StreamExt;
 use gpui::{
     AnyElement, App, AppContext, Bounds, Context, Entity, FocusHandle, Focusable, MouseButton,
-    MouseDownEvent, MouseMoveEvent, Pixels, Point, ScrollStrategy, Subscription, Task,
-    UniformListScrollHandle, Window, WindowBounds, WindowHandle, WindowKind, WindowOptions,
-    deferred, div, point, prelude::*, px, size,
+    MouseDownEvent, MouseMoveEvent, NavigationDirection, Pixels, Point, ScrollStrategy,
+    Subscription, Task, UniformListScrollHandle, Window, WindowBounds, WindowHandle, WindowKind,
+    WindowOptions, deferred, div, point, prelude::*, px, size,
 };
 
 use crate::keymap::*;
@@ -65,6 +65,8 @@ pub struct MainView {
     pub(crate) watches: Vec<Option<PaneWatch>>,
     pub(crate) input: Option<Entity<TextInput>>,
     pub(crate) pending_drag: Option<PendingDrag>,
+    pub(crate) interaction: crate::interact::Interaction,
+    pub(crate) reduce_motion: bool,
     pub(crate) shelf: Option<WindowHandle<ShelfView>>,
     pub(crate) thumbs: Thumbs,
     pub(crate) counts: HashMap<PathBuf, Option<usize>>,
@@ -144,6 +146,8 @@ impl MainView {
             watches: (0..MAX_PANES).map(|_| None).collect(),
             input: None,
             pending_drag: None,
+            interaction: Default::default(),
+            reduce_motion: digidaw_finder_platform::reduce_motion(),
             shelf: None,
             thumbs: Thumbs::new(),
             counts: HashMap::new(),
@@ -722,6 +726,20 @@ impl MainView {
                 .detach();
             }
             Effect::ShowShelf(show) => self.show_shelf(show, cx),
+            Effect::CopyText(text) => cx.write_to_clipboard(gpui::ClipboardItem::new_string(text)),
+            Effect::LoadInfo(path) => {
+                let rx = self
+                    .services
+                    .scanner
+                    .run(move || digidaw_finder_core::file_info(&path).map_err(|e| e.to_string()));
+                cx.spawn(async move |this, cx| {
+                    if let Ok(info) = rx.await {
+                        let action = Action::InfoLoaded(info);
+                        let _ = this.update(cx, |this, cx| this.dispatch(action, cx));
+                    }
+                })
+                .detach();
+            }
         }
     }
 
@@ -834,6 +852,9 @@ impl MainView {
         let Some(p) = self.state.panes.get(pane) else {
             return;
         };
+        if self.interaction.is_busy() {
+            return;
+        }
         let Some(node) = p.nodes().get(ix) else {
             return;
         };
@@ -849,9 +870,13 @@ impl MainView {
         });
     }
 
-    fn maybe_start_drag(&mut self, event: &MouseMoveEvent, window: &mut Window) {
+    pub(crate) fn maybe_start_drag(&mut self, event: &MouseMoveEvent, window: &mut Window) {
         if event.pressed_button != Some(MouseButton::Left) {
             self.pending_drag = None;
+            return;
+        }
+        // Tanpa drag native, GPUI yang menyeret; `pending_drag` harus tetap ada sampai drop.
+        if !digidaw_finder_platform::SUPPORTS_DRAG_OUT {
             return;
         }
         let Some(pending) = &self.pending_drag else {
@@ -867,14 +892,6 @@ impl MainView {
         };
         if let Err(e) = digidaw_finder_platform::start_file_drag(window, &pending.paths) {
             eprintln!("Digidaw Finder: drag failed: {e}");
-        }
-    }
-
-    pub(crate) fn drop_mode(window: &Window) -> digidaw_finder_core::DropMode {
-        if window.modifiers().platform {
-            digidaw_finder_core::DropMode::Move
-        } else {
-            digidaw_finder_core::DropMode::Copy
         }
     }
 }
@@ -997,6 +1014,7 @@ impl Render for MainView {
             Redo => Action::Redo,
             Search => Action::OpenSearch,
             Peek => Action::TogglePeek,
+            GetInfo => Action::GetInfo,
             SelectAll => Action::SelectAll,
             ToggleHidden => Action::ToggleHidden,
             Reload => Action::Reload { pane: this.state.active },
@@ -1056,13 +1074,24 @@ impl Render for MainView {
         let modal = self.render_modal(&theme, cx);
         let notices = self.render_notices(&theme, cx);
 
+        // Tombol samping mouse (dan gestur tiga jari macOS, yang GPUI kirim sebagai tombol ini).
+        let root = root
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Back),
+                cx.listener(|this, _, window, cx| this.act(Action::GoBack, window, cx)),
+            )
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Forward),
+                cx.listener(|this, _, window, cx| this.act(Action::GoForward, window, cx)),
+            );
+
         root.on_action(cx.listener(|this, _: &Confirm, window, cx| this.commit_modal(window, cx)))
-            .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, window, _| {
-                this.maybe_start_drag(ev, window);
+            .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, window, cx| {
+                this.pointer_moved(ev, window, cx);
             }))
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|this, _, _, _| this.pending_drag = None),
+                cx.listener(|this, _, _, cx| this.pointer_released(cx)),
             )
             .child(sidebar)
             .child(
@@ -1079,8 +1108,12 @@ impl Render for MainView {
                             // Editor Markdown menerima Space/Tab/Enter sebagai teks, jadi
                             // shortcut daftar file tidak berlaku di sana.
                             .when(
-                                !matches!(self.state.view, View::Markdown | View::BatchRename),
+                                !matches!(self.state.view, View::Markdown | View::BatchRename)
+                                    && self.inline_rename().is_none(),
                                 |d| d.key_context("FileBrowser"),
+                            )
+                            .on_key_down(
+                                cx.listener(|this, ev, window, cx| this.type_ahead(ev, window, cx)),
                             )
                             .track_focus(&self.browser_focus)
                             .flex_1()
@@ -1091,6 +1124,7 @@ impl Render for MainView {
                     .child(status),
             )
             .children(self.render_context_overlay(&theme, cx))
+            .children(self.band_overlay(&theme))
             .children(modal)
             .child(notices)
     }
@@ -1101,12 +1135,15 @@ impl MainView {
     ///
     /// Elemen menu dibangun di luar `deferred()` (listener tidak boleh dibuat selama
     /// deferred drawing — GPUI panic `defer_draw during deferred drawing`).
-    fn render_context_overlay(&mut self, theme: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn render_context_overlay(
+        &mut self,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let menu = self.state.context_menu.as_ref()?.clone();
-        let positioned = div()
-            .absolute()
-            .left(self.ctx_pos.x)
-            .top(self.ctx_pos.y)
+        let positioned = gpui::anchored()
+            .position(self.ctx_pos)
+            .snap_to_window()
             .child(self.render_context_menu(&menu, theme, cx));
         Some(
             div()

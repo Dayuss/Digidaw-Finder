@@ -8,11 +8,12 @@ use std::path::Path;
 use std::sync::Arc;
 
 use digidaw_finder_core::{
-    Action, CloudStatus, FsNode, LoadState, SelectMode, SortDirection, SortKey, View, ViewMode,
+    Action, CloudStatus, ColumnKind, FsNode, LoadState, SelectMode, SortDirection, SortKey, View,
+    ViewMode,
 };
 use gpui::{
-    AnyElement, ClickEvent, Context, ExternalPaths, FontWeight, Hsla, Image, MouseButton,
-    MouseDownEvent, ObjectFit, SharedString, Stateful, div, img, prelude::*, px, uniform_list,
+    AnyElement, ClickEvent, Context, FontWeight, Hsla, Image, MouseButton, MouseDownEvent,
+    ObjectFit, Render, SharedString, Stateful, Window, div, img, prelude::*, px, uniform_list,
 };
 
 use crate::format;
@@ -22,12 +23,27 @@ use crate::theme::{Theme, metric, mono, size};
 use crate::toolbar_menu::ToolbarMenu;
 use crate::widgets::{kbd, tip};
 
-const SIZE_COL: f32 = 96.;
 /// Lebar kolom segitiga tree dan indentasi per level (mode List).
 const DISCLOSURE: f32 = 16.;
 const INDENT: f32 = 16.;
-const DATE_COL: f32 = 156.;
-const KIND_COL: f32 = 128.;
+
+/// Judul kolom yang sedang diseret.
+#[derive(Clone, Copy)]
+struct ColumnDrag(ColumnKind, &'static str);
+
+impl Render for ColumnDrag {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Theme::get(cx);
+        div()
+            .px_2()
+            .bg(theme.surface)
+            .border_1()
+            .border_color(theme.accent)
+            .text_color(theme.text)
+            .text_size(px(size::CAPTION))
+            .child(self.1)
+    }
+}
 
 impl MainView {
     /// Panel berdampingan (lebih dari satu per baris): kolom Kind disembunyikan agar nama muat.
@@ -380,6 +396,56 @@ impl MainView {
                     this.act(Action::SortBy { pane: pane_ix, key }, window, cx);
                 }))
         };
+        let name = column(SortKey::Name, "Name", None, false);
+        let accent = theme.accent;
+        let mut rest = Vec::new();
+        for c in self.state.config.list_columns.iter().copied() {
+            if compact && c.kind == ColumnKind::Kind {
+                continue;
+            }
+            let (key, label) = match c.kind {
+                ColumnKind::Size => (SortKey::Size, "Size"),
+                ColumnKind::Modified => (SortKey::Modified, "Modified"),
+                ColumnKind::Kind => (SortKey::Kind, "Kind"),
+            };
+            let cell = column(key, label, Some(c.width as f32), c.kind == ColumnKind::Size);
+            let (kind, width) = (c.kind, c.width);
+            rest.push(
+                cell.relative()
+                    // Seret judul untuk mengurutkan kolom, seret tepi kirinya untuk lebar.
+                    .on_drag(ColumnDrag(kind, label), |d: &ColumnDrag, _, _, cx| {
+                        cx.new(|_| *d)
+                    })
+                    .drag_over::<ColumnDrag>(move |s, _, _, _| s.border_l_2().border_color(accent))
+                    .on_drop(cx.listener(move |this, d: &ColumnDrag, window, cx| {
+                        let action = Action::ReorderColumn {
+                            column: d.0,
+                            before: kind,
+                        };
+                        this.act(action, window, cx);
+                    }))
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("grip-{pane_ix}-{label}")))
+                            .absolute()
+                            .left_0()
+                            .top_0()
+                            .h_full()
+                            .w(px(5.))
+                            .cursor_col_resize()
+                            .border_l_1()
+                            .border_color(theme.border)
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, ev: &MouseDownEvent, _, cx| {
+                                    this.begin_resize(kind, width, ev.position.x);
+                                    cx.stop_propagation();
+                                }),
+                            )
+                            .on_click(|_, _, cx| cx.stop_propagation()),
+                    ),
+            );
+        }
         div()
             .h(px(26.))
             .w_full()
@@ -394,12 +460,8 @@ impl MainView {
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme.text_muted)
             .child(div().w(px(DISCLOSURE + 22.)).flex_none())
-            .child(column(SortKey::Name, "Name", None, false))
-            .child(column(SortKey::Size, "Size", Some(SIZE_COL), true))
-            .child(column(SortKey::Modified, "Modified", Some(DATE_COL), false))
-            .when(!compact, |d| {
-                d.child(column(SortKey::Kind, "Kind", Some(KIND_COL), false))
-            })
+            .child(name)
+            .children(rest)
             .into_any_element()
     }
 
@@ -436,6 +498,8 @@ impl MainView {
         let active = pane_ix == self.state.active;
         let cursor = pane.cursor();
         let compact = self.compact_panes();
+        let columns = &self.state.config.list_columns;
+        let renaming_path = self.inline_rename();
         visible
             .iter()
             .zip(extras)
@@ -455,6 +519,7 @@ impl MainView {
                 };
                 let is_cursor = active && cursor == Some(ix) && !selected;
                 let folder = node.is_navigable().then(|| node.path.clone());
+                let renaming = active && renaming_path == Some(node.path.as_path());
                 let in_cloud = node.cloud == CloudStatus::NotDownloaded;
                 let size_text = if in_cloud {
                     "iCloud".to_string()
@@ -465,7 +530,7 @@ impl MainView {
                         None => format::node_size(node),
                     }
                 };
-                div()
+                let row = div()
                     .id(("row", ix))
                     .w_full()
                     .h(px(metric::ROW))
@@ -482,22 +547,6 @@ impl MainView {
                     .when(is_cursor, |d| d.border_color(theme.border_strong))
                     .when(node.hidden || self.state.is_cut(&node.path), |d| {
                         d.opacity(0.55)
-                    })
-                    // Folder menerima drop langsung (masuk ke folder itu).
-                    .when_some(folder, |d, dest| {
-                        d.drag_over::<gpui::ExternalPaths>(move |s, _, _, _| {
-                            s.bg(theme.accent_soft).border_color(theme.accent)
-                        })
-                        .on_drop(cx.listener(
-                            move |this, paths: &ExternalPaths, window, cx| {
-                                let action = Action::DropPaths {
-                                    paths: paths.paths().to_vec(),
-                                    dest: dest.clone(),
-                                    mode: MainView::drop_mode(window),
-                                };
-                                this.act(action, window, cx);
-                            },
-                        ))
                     })
                     // Tree: indentasi per level + segitiga untuk folder.
                     .child({
@@ -577,54 +626,55 @@ impl MainView {
                             .gap_2()
                             .overflow_hidden()
                             .whitespace_nowrap()
-                            .child(
+                            .child(if renaming {
+                                self.rename_field(cx)
+                            } else {
                                 div()
                                     .min_w_0()
                                     .overflow_hidden()
                                     .text_ellipsis()
-                                    .child(node.name.clone()),
-                            )
+                                    .child(node.name.clone())
+                                    .into_any_element()
+                            })
                             .when(in_cloud, |d| d.child(icon(Icon::Cloud, 13., theme.cool))),
                     )
-                    .child(
-                        div()
-                            .w(px(SIZE_COL))
-                            .flex_none()
-                            .px_2()
-                            .flex()
-                            .justify_end()
-                            .whitespace_nowrap()
-                            .font_family(mono)
-                            .text_size(px(size::LABEL))
-                            .text_color(muted)
-                            .child(size_text),
+                    .children(
+                        columns
+                            .iter()
+                            .filter(|c| !compact || c.kind != ColumnKind::Kind)
+                            .map(|c| {
+                                let cell = div()
+                                    .w(px(c.width as f32))
+                                    .h_full()
+                                    .flex_none()
+                                    .px_2()
+                                    .flex()
+                                    .items_center()
+                                    .whitespace_nowrap()
+                                    .overflow_hidden()
+                                    .text_size(px(size::LABEL))
+                                    .text_color(muted)
+                                    // Seperti Finder: menyeret dari kolom data menggambar kotak.
+                                    .when(!selected, |d| {
+                                        d.on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(move |this, ev: &MouseDownEvent, _, cx| {
+                                                this.begin_band(pane_ix, ev, cx);
+                                            }),
+                                        )
+                                    });
+                                match c.kind {
+                                    ColumnKind::Size => cell
+                                        .justify_end()
+                                        .font_family(mono)
+                                        .child(size_text.clone()),
+                                    ColumnKind::Modified => {
+                                        cell.font_family(mono).child(format::date(node.modified))
+                                    }
+                                    ColumnKind::Kind => cell.child(node.kind.label()),
+                                }
+                            }),
                     )
-                    .child(
-                        div()
-                            .w(px(DATE_COL))
-                            .flex_none()
-                            .px_2()
-                            .whitespace_nowrap()
-                            .overflow_hidden()
-                            .font_family(mono)
-                            .text_size(px(size::LABEL))
-                            .text_color(muted)
-                            .child(format::date(node.modified)),
-                    )
-                    .when(!compact, |d| {
-                        d.child(
-                            div()
-                                .w(px(KIND_COL))
-                                .flex_none()
-                                .px_2()
-                                .whitespace_nowrap()
-                                .overflow_hidden()
-                                .text_ellipsis()
-                                .text_size(px(size::LABEL))
-                                .text_color(muted)
-                                .child(node.kind.label()),
-                        )
-                    })
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, ev: &MouseDownEvent, _, _| {
@@ -634,6 +684,7 @@ impl MainView {
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
                             this.ctx_pos = ev.position;
                             window.focus(&this.browser_focus);
                             this.act(
@@ -652,7 +703,7 @@ impl MainView {
                             this.act(Action::OpenAt { pane: pane_ix, ix }, window, cx);
                         } else {
                             let m = ev.modifiers();
-                            let mode = if m.platform {
+                            let mode = if m.secondary() {
                                 SelectMode::Toggle
                             } else if m.shift {
                                 SelectMode::Extend
@@ -666,8 +717,14 @@ impl MainView {
                             };
                             this.act(action, window, cx);
                         }
-                    }))
-                    .into_any_element()
+                    }));
+                let row = self.drag_source(row, pane_ix, ix);
+                match folder {
+                    // Folder menerima drop langsung (masuk ke folder itu).
+                    Some(dest) => self.drop_target(row, dest, Some(pane_ix), &theme, cx),
+                    None => row,
+                }
+                .into_any_element()
             })
             .collect()
     }
@@ -756,7 +813,27 @@ impl MainView {
             .flex_1()
             .into_any_element(),
         };
-        div()
+        let body = div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                    window.focus(&this.browser_focus);
+                    this.begin_band(pane_ix, ev, cx);
+                }),
+            )
+            // Columns & Gallery punya scroll horizontal sendiri.
+            .when(matches!(mode, ViewMode::List | ViewMode::Icons), |d| {
+                d.on_scroll_wheel(cx.listener(move |this, ev, window, cx| {
+                    this.swipe_history(pane_ix, ev, window, cx);
+                }))
+            })
+            .child(body);
+        let body = self.fade_in(("pane-body", pane_ix * 4 + mode as usize), body);
+        let pane_el = div()
             .id(("pane", pane_ix))
             .flex_1()
             .min_w_0()
@@ -765,18 +842,6 @@ impl MainView {
             .flex_col()
             .bg(theme.bg)
             .when(left_border, |d| d.border_l_1().border_color(theme.border))
-            .drag_over::<ExternalPaths>({
-                let c = theme.accent_soft;
-                move |s, _, _, _| s.bg(c)
-            })
-            .on_drop(cx.listener(move |this, paths: &ExternalPaths, window, cx| {
-                let action = Action::DropPaths {
-                    paths: paths.paths().to_vec(),
-                    dest: dir.clone(),
-                    mode: MainView::drop_mode(window),
-                };
-                this.act(action, window, cx);
-            }))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _, window, cx| {
@@ -825,7 +890,8 @@ impl MainView {
                     .text_size(px(size::CAPTION))
                     .text_color(theme.text_muted)
                     .child(status),
-            )
+            );
+        self.drop_target(pane_el, dir, None, theme, cx)
             .into_any_element()
     }
 

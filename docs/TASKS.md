@@ -133,6 +133,29 @@ Setiap tahap ditutup dengan task "Milestone": `cargo fmt`, `cargo clippy -- -D w
 - [x] **T5.10 Bookmarks: UI** dep: T5.9
 - [ ] **T5.M Milestone Tahap 5** _(fmt/clippy/test lulus; terverifikasi: badge git di repo, tombol Open in, Developer Caches, Installed Tools, Markdown Preview, Bookmarks kosong; tinggal: konfirmasi + undo, mengetik di editor (IME, ⌘S), bookmark dengan pratinjau)_
 
+## Tahap 7: Paritas interaksi Finder macOS (ADR 0013)
+
+Kode selesai 2026-12-14. Centang = teruji otomatis; sisanya menunggu uji manual.
+
+- [ ] **A1 Drag & aturan salin/pindah** — aturan teruji; drag native macOS dan seluruh jalur Windows belum dicoba dengan tangan.
+- [ ] **A2 Umpan balik drop** — sorot target ada; teks "Salin ke/Pindah ke" belum.
+- [ ] **A3 Spring-loaded folder** — 0,7 s; teruji headless (jalur drag internal).
+- [x] **A4 Rubber-band selection** — Icons & List; tanpa auto-scroll.
+- [ ] **A.M Milestone Fase A** — uji manual macOS + Windows.
+- [x] **B1 Typeahead**
+- [x] **B2 Rename inline** — List & Icons; klik lambat belum.
+- [x] **B3 Enter** — macOS rename, Windows buka.
+- [x] **B4 Get Info** — Cmd/Ctrl+I.
+- [ ] **B.M Milestone Fase B** — build & test di Windows.
+- [ ] **C1 Animasi hover & seleksi** — sengaja dilewati (Finder juga instan).
+- [ ] **C2 Fade Peek & mode tampilan** — kode ada; belum dicek di layar.
+- [ ] **C3 Lebar & urutan kolom List** — kode ada; belum dicoba dengan tangan.
+- [ ] **C.M Milestone Fase C** — ukur di folder 10.000 file (T1.22).
+
+- [x] **Menu klik kanan per jenis item** (2026-12-16) — folder, file, arsip, disk image, installer, app, multi-seleksi, latar panel; Copy Path. Memperbaiki klik kanan item yang tertimpa menu latar. _(teruji headless di List)_
+
+- [x] **Gestur back/forward** (2026-12-16) — geser dua jari di List & Icons, tombol samping mouse. _(teruji headless; rasa di trackpad belum dicoba)_
+
 ## Desain
 
 - [x] **D1 Redesign UI (Hallmark · tema Console)** — token warna/font di `theme.rs` (graphite/paper), 52 ikon garis menggantikan emoji, nilai terukur dalam SF Mono, panel bergaris tipis, chip tombol keyboard; perbaikan kolom daftar file yang tidak sejajar. Lihat ADR 0008. _(diverifikasi lewat screenshot: semua halaman, mode terang, dua panel, Peek, Drop Shelf, modal rename/konfirmasi, pratinjau Markdown; hook QA `DIGIDAW_FINDER_VIEW`/`DIGIDAW_FINDER_DIR`/`DIGIDAW_FINDER_FILE` tidak menyimpan config)_

@@ -209,6 +209,8 @@ pub struct Config {
     pub shelf: Vec<PathBuf>,
     pub open_tools: Vec<OpenTool>,
     pub bookmarks: Vec<BookmarkCollection>,
+    /// Urutan dan lebar kolom mode List.
+    pub list_columns: Vec<crate::interact::ListColumn>,
 }
 
 impl Default for Config {
@@ -251,6 +253,7 @@ impl Config {
                 OpenTool::app("Visual Studio Code", "Visual Studio Code", "cmd-alt-e"),
                 OpenTool::app("Zed", "Zed", "cmd-alt-z"),
             ],
+            list_columns: crate::interact::default_columns(),
             bookmarks: vec![BookmarkCollection {
                 name: "Reading list".into(),
                 items: Vec::new(),

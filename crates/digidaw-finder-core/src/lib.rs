@@ -9,6 +9,7 @@ mod config;
 mod device_import;
 mod error;
 mod history;
+mod interact;
 mod layout;
 mod list;
 mod node;
@@ -44,6 +45,10 @@ pub use device_import::{
 };
 pub use error::{CoreError, Result};
 pub use history::History;
+pub use interact::{
+    COLUMN_WIDTHS, ColumnKind, FileInfo, ListColumn, Swipe, TypeAhead, band_rows, band_tiles,
+    default_columns, drop_mode, file_info, normalize_columns, same_volume,
+};
 pub use layout::{LayoutKind, MAX_PANES, SavedLayout};
 pub use list::{ListOptions, Listing, SkippedEntry, list_dir};
 pub use node::{CloudStatus, FileKind, FsNode};

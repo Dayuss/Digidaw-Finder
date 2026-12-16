@@ -12,8 +12,8 @@ use digidaw_finder_core::{
     Action, FsNode, ListOptions, SelectMode, SortSpec, list_dir, sort_nodes,
 };
 use gpui::{
-    AnyElement, App, ClickEvent, Context, ExternalPaths, FontWeight, MouseButton, MouseDownEvent,
-    ObjectFit, Window, canvas, div, img, prelude::*, px, uniform_list,
+    AnyElement, App, ClickEvent, Context, FontWeight, MouseButton, MouseDownEvent, ObjectFit,
+    Window, canvas, div, img, prelude::*, px, uniform_list,
 };
 
 use crate::format;
@@ -23,7 +23,7 @@ use crate::theme::{Theme, metric, mono, size};
 
 /// Lebar satu ubin di mode Icons (termasuk jarak).
 pub(crate) const TILE_W: f32 = 112.;
-const TILE_H: f32 = 116.;
+pub(crate) const TILE_H: f32 = 116.;
 const COLUMN_W: f32 = 250.;
 /// Baris maksimum di kolom samping (kolom panel sendiri tetap virtual tanpa batas).
 const SIDE_COLUMN_LIMIT: usize = 3000;
@@ -137,7 +137,7 @@ impl MainView {
                 return;
             }
             let m = ev.modifiers();
-            let mode = if m.platform {
+            let mode = if m.secondary() {
                 SelectMode::Toggle
             } else if m.shift {
                 SelectMode::Extend
@@ -242,6 +242,7 @@ impl MainView {
             );
             let is_cursor = active && cursor == Some(ix) && !selected;
             let folder = node.is_navigable().then(|| node.path.clone());
+            let renaming = active && self.inline_rename() == Some(node.path.as_path());
             let tile = div()
                 .id(("icon", ix))
                 .w(px(TILE_W - 8.))
@@ -270,7 +271,9 @@ impl MainView {
                     d.opacity(0.55)
                 })
                 .child(visual)
-                .child(
+                .child(if renaming {
+                    self.rename_field(cx)
+                } else {
                     div()
                         .w_full()
                         .text_size(px(size::LABEL))
@@ -281,22 +284,8 @@ impl MainView {
                         } else {
                             theme.text
                         })
-                        .child(middle_ellipsis(&node.name, 26)),
-                )
-                .when_some(folder, |d, dest| {
-                    d.drag_over::<ExternalPaths>(move |s, _, _, _| {
-                        s.bg(theme.accent_soft).border_color(theme.accent)
-                    })
-                    .on_drop(cx.listener(
-                        move |this, paths: &ExternalPaths, window, cx| {
-                            let action = Action::DropPaths {
-                                paths: paths.paths().to_vec(),
-                                dest: dest.clone(),
-                                mode: MainView::drop_mode(window),
-                            };
-                            this.act(action, window, cx);
-                        },
-                    ))
+                        .child(middle_ellipsis(&node.name, 26))
+                        .into_any_element()
                 })
                 .on_mouse_down(
                     MouseButton::Left,
@@ -307,15 +296,24 @@ impl MainView {
                 .on_mouse_down(
                     MouseButton::Right,
                     cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                        cx.stop_propagation();
                         this.ctx_pos = ev.position;
                         this.act(
-                            Action::ShowContextMenu { pane: pane_ix, item: Some(ix) },
+                            Action::ShowContextMenu {
+                                pane: pane_ix,
+                                item: Some(ix),
+                            },
                             window,
                             cx,
                         );
                     }),
                 )
                 .on_click(Self::on_item_click(pane_ix, ix, cx));
+            let tile = self.drag_source(tile, pane_ix, ix);
+            let tile = match folder {
+                Some(dest) => self.drop_target(tile, dest, Some(pane_ix), &theme, cx),
+                None => tile,
+            };
             tiles.push((ix, tile.into_any_element()));
         }
         // Kelompokkan ubin menjadi baris.
@@ -585,7 +583,8 @@ impl MainView {
                     .collect();
                 rows.into_iter()
                     .map(|(ix, node, selected)| {
-                        this.column_row(("col-item", ix), &node, selected, strong, &theme)
+                        let row = this
+                            .column_row(("col-item", ix), &node, selected, strong, &theme)
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, ev: &MouseDownEvent, _, _| {
@@ -595,16 +594,28 @@ impl MainView {
                             .on_mouse_down(
                                 MouseButton::Right,
                                 cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                                    cx.stop_propagation();
                                     this.ctx_pos = ev.position;
                                     this.act(
-                                        Action::ShowContextMenu { pane: pane_ix, item: Some(ix) },
+                                        Action::ShowContextMenu {
+                                            pane: pane_ix,
+                                            item: Some(ix),
+                                        },
                                         window,
                                         cx,
                                     );
                                 }),
                             )
-                            .on_click(Self::on_item_click(pane_ix, ix, cx))
-                            .into_any_element()
+                            .on_click(Self::on_item_click(pane_ix, ix, cx));
+                        let row = this.drag_source(row, pane_ix, ix);
+                        match node.is_navigable() {
+                            true => {
+                                let dest = node.path.clone();
+                                this.drop_target(row, dest, Some(pane_ix), &theme, cx)
+                            }
+                            false => row,
+                        }
+                        .into_any_element()
                     })
                     .collect()
             }),
@@ -752,9 +763,13 @@ impl MainView {
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
                             this.ctx_pos = ev.position;
                             this.act(
-                                Action::ShowContextMenu { pane: pane_ix, item: Some(ix) },
+                                Action::ShowContextMenu {
+                                    pane: pane_ix,
+                                    item: Some(ix),
+                                },
                                 window,
                                 cx,
                             );

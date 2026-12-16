@@ -12,6 +12,7 @@ use crate::batch_rename::RenameRule;
 use crate::cleanup::{CleanCategory, PlanItem, Suggestion};
 use crate::compare::{CompareEntry, SyncCopy, SyncDirection};
 use crate::config::{Config, LinkPreview};
+use crate::interact::{COLUMN_WIDTHS, ColumnKind, FileInfo, ListColumn, normalize_columns};
 use crate::layout::{LayoutKind, SavedLayout};
 use crate::node::FsNode;
 use crate::ops::{self, validate_name};
@@ -49,7 +50,9 @@ impl ContextMenu {
         let Some(pane) = s.panes.get(self.pane) else {
             return;
         };
-        if !pane.is_selected(ix) {
+        if pane.is_selected(ix) {
+            s.panes[self.pane].set_cursor(ix);
+        } else {
             s.update(Action::Click {
                 pane: self.pane,
                 ix,
@@ -61,17 +64,42 @@ impl ContextMenu {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Modal {
-    Rename { path: PathBuf, original: String },
-    NewFolder { dir: PathBuf, suggested: String },
+    Rename {
+        path: PathBuf,
+        original: String,
+    },
+    NewFolder {
+        dir: PathBuf,
+        suggested: String,
+    },
     Search,
     Peek,
-    SaveLayout { suggested: String },
-    NewWorkspace { suggested: String },
-    ConfirmDeleteWorkspace { index: usize, name: String },
-    ConfirmCleanDevCaches { count: usize, bytes: u64 },
-    AddBookmark { collection: usize },
-    NewCollection { suggested: String },
-    ConfirmDeleteCollection { index: usize, name: String },
+    SaveLayout {
+        suggested: String,
+    },
+    NewWorkspace {
+        suggested: String,
+    },
+    ConfirmDeleteWorkspace {
+        index: usize,
+        name: String,
+    },
+    ConfirmCleanDevCaches {
+        count: usize,
+        bytes: u64,
+    },
+    AddBookmark {
+        collection: usize,
+    },
+    NewCollection {
+        suggested: String,
+    },
+    ConfirmDeleteCollection {
+        index: usize,
+        name: String,
+    },
+    /// Panel Get Info (⌘I).
+    Info(FileInfo),
 }
 
 impl Modal {
@@ -373,6 +401,8 @@ pub enum Action {
     CommitBatchRename,
     /// ⌘C: salin seleksi ke clipboard (Digidaw Finder + clipboard sistem).
     CopySelection,
+    /// Salin path lengkap item terpilih (atau folder panel) sebagai teks.
+    CopyPath,
     /// ⌘X: tandai seleksi untuk dipindah saat ⌘V.
     CutSelection,
     /// ⌘V ke folder panel aktif. `pasteboard` = file di clipboard sistem (dibaca UI), agar
@@ -396,6 +426,27 @@ pub enum Action {
     CloseContextMenu,
     OpenSearch,
     TogglePeek,
+    /// Get Info untuk item di kursor.
+    GetInfo,
+    InfoLoaded(Result<FileInfo, String>),
+    /// Typeahead: lompat ke nama berawalan teks ini.
+    TypeSelect(String),
+    /// Rubber-band di `pane`; `keep` = seleksi sebelum kotak dimulai (⌘/⇧).
+    SelectBand {
+        pane: usize,
+        indices: Vec<usize>,
+        keep: Vec<PathBuf>,
+    },
+    ResizeColumn {
+        column: ColumnKind,
+        width: u32,
+    },
+    /// Pindahkan kolom `column` ke posisi kolom `before`.
+    ReorderColumn {
+        column: ColumnKind,
+        before: ColumnKind,
+    },
+    SaveColumns,
     Undo,
     Redo,
     ToggleHidden,
@@ -600,6 +651,8 @@ pub enum Effect {
     },
     /// Tulis path ke clipboard sistem sebagai URL file.
     WritePasteboard(Vec<PathBuf>),
+    /// Tulis teks ke clipboard sistem.
+    CopyText(String),
     Revert {
         direction: Direction,
         entry: UndoEntry,
@@ -663,6 +716,8 @@ pub enum Effect {
         url: String,
     },
     LoadMarkdown(PathBuf),
+    /// Baca metadata → `Action::InfoLoaded`.
+    LoadInfo(PathBuf),
 }
 
 /// Isi clipboard file milik Digidaw Finder. `cut` = dipindah (bukan disalin) saat ditempel.
@@ -981,6 +1036,7 @@ impl AppState {
                 | A::ImportFinished { .. }
                 | A::LinkPreviewFetched { .. }
                 | A::CompareFinished { .. }
+                | A::InfoLoaded(_)
         );
         if self.focus_modal_open() && !modal_safe {
             return Vec::new();
@@ -1016,12 +1072,16 @@ impl AppState {
                 | A::CopyToOther
                 | A::MoveToOther
                 | A::CopySelection
+                | A::CopyPath
                 | A::CutSelection
                 | A::Paste { .. }
                 | A::TrashSelected
                 | A::BeginRename
                 | A::BeginNewFolder
                 | A::TogglePeek
+                | A::GetInfo
+                | A::TypeSelect(_)
+                | A::SelectBand { .. }
                 | A::FocusOtherPane
         );
         if self.view != View::Browser && pane_local {
@@ -1034,6 +1094,59 @@ impl AppState {
                 Vec::new()
             }
             A::FocusPane(_) => Vec::new(),
+            A::GetInfo => match self.active_pane().cursor_node() {
+                Some(n) => vec![Effect::LoadInfo(n.path.clone())],
+                None => vec![self.notice(NoticeKind::Info, "Select an item first")],
+            },
+            A::InfoLoaded(Ok(info)) => {
+                if self.modal.is_none() {
+                    self.modal = Some(Modal::Info(info));
+                }
+                Vec::new()
+            }
+            A::InfoLoaded(Err(e)) => {
+                vec![self.notice(NoticeKind::Error, format!("Cannot read info: {e}"))]
+            }
+            A::TypeSelect(text) => {
+                let pane = self.active;
+                if self.panes[pane].type_select(&text) {
+                    vec![Effect::ScrollToCursor { pane }]
+                } else {
+                    Vec::new()
+                }
+            }
+            A::SelectBand {
+                pane,
+                indices,
+                keep,
+            } => {
+                if pane < self.panes.len() {
+                    self.active = pane;
+                    self.panes[pane].select_band(&indices, &keep);
+                }
+                Vec::new()
+            }
+            A::ResizeColumn { column, width } => {
+                let width = width.clamp(*COLUMN_WIDTHS.start(), *COLUMN_WIDTHS.end());
+                for c in &mut self.config.list_columns {
+                    if c.kind == column {
+                        c.width = width;
+                    }
+                }
+                Vec::new()
+            }
+            A::ReorderColumn { column, before } => {
+                let mut cols = normalize_columns(&self.config.list_columns);
+                let at = |c: &[ListColumn], k| c.iter().position(|x| x.kind == k);
+                let (Some(from), Some(to)) = (at(&cols, column), at(&cols, before)) else {
+                    return Vec::new();
+                };
+                let moved = cols.remove(from);
+                cols.insert(to, moved);
+                self.config.list_columns = cols;
+                vec![Effect::SaveConfig]
+            }
+            A::SaveColumns => vec![Effect::SaveConfig],
             A::FocusOtherPane => {
                 self.active = self.other();
                 Vec::new()
@@ -1190,6 +1303,18 @@ impl AppState {
                     self.start_op(FileOp::Copy { srcs, dest })
                 }
             }
+            A::CopyPath => {
+                let pane = self.active_pane();
+                let mut paths = pane.selected_paths();
+                if paths.is_empty() {
+                    paths.push(pane.dir().to_path_buf());
+                }
+                let text: Vec<_> = paths.iter().map(|p| p.display().to_string()).collect();
+                vec![
+                    Effect::CopyText(text.join("\n")),
+                    self.notice(NoticeKind::Info, "Path copied"),
+                ]
+            }
             A::CopySelection | A::CutSelection => {
                 let paths = match self.selection_or_notice() {
                     Ok(s) => s,
@@ -1261,6 +1386,9 @@ impl AppState {
             A::CommitModal(text) => self.commit_modal(text),
             A::ShowContextMenu { pane, item } => {
                 let menu = ContextMenu { pane, item };
+                if pane < self.panes.len() {
+                    self.active = pane;
+                }
                 menu.select_before_show(self);
                 self.context_menu = Some(menu);
                 Vec::new()
@@ -2020,7 +2148,7 @@ impl AppState {
                 self.start_op(FileOp::NewFolder { dir, name: text })
             }
             Modal::Search => self.activate_search(None, false),
-            Modal::Peek => {
+            Modal::Peek | Modal::Info(_) => {
                 self.modal = None;
                 Vec::new()
             }

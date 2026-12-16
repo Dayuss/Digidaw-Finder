@@ -532,6 +532,50 @@ impl PaneState {
         }
     }
 
+    /// Typeahead: nama pertama berawalan `prefix`, atau yang terdekat secara abjad.
+    pub fn type_select(&mut self, prefix: &str) -> bool {
+        let want = prefix.to_lowercase();
+        let names = || self.nodes.iter().map(|n| n.name.to_lowercase()).enumerate();
+        let hit = names()
+            .find(|(_, n)| n.starts_with(&want))
+            .or_else(|| {
+                names()
+                    .filter(|(_, n)| *n > want)
+                    .min_by(|a, b| a.1.cmp(&b.1))
+            })
+            .map(|(ix, _)| ix);
+        match hit {
+            Some(ix) => {
+                self.click(ix, SelectMode::Replace);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Rubber-band: seleksi = `keep` ditambah item di `indices`.
+    pub fn select_band(&mut self, indices: &[usize], keep: &[PathBuf]) {
+        self.selected = keep.iter().cloned().collect();
+        for &ix in indices {
+            if let Some(n) = self.nodes.get(ix) {
+                self.selected.insert(n.path.clone());
+            }
+        }
+        if let (Some(&first), Some(&last)) = (indices.first(), indices.last())
+            && last < self.nodes.len()
+        {
+            self.anchor = Some(first);
+            self.cursor = Some(last);
+        }
+    }
+
+    /// Pindahkan kursor tanpa mengubah seleksi.
+    pub fn set_cursor(&mut self, ix: usize) {
+        if ix < self.nodes.len() {
+            self.cursor = Some(ix);
+        }
+    }
+
     pub fn select_all(&mut self) {
         self.selected = self.nodes.iter().map(|n| n.path.clone()).collect();
     }
@@ -703,6 +747,21 @@ mod tests {
         assert!(!p.apply_listing(old, vec![n("x", false)]));
         assert!(p.nodes().is_empty());
         assert_eq!(p.load_state(), &LoadState::Loading);
+    }
+
+    #[test]
+    fn typeahead_and_band() {
+        let mut p = loaded(&["apple", "banana", "cherry", "date"]);
+        assert!(p.type_select("CH"));
+        assert_eq!(sel(&p), ["cherry"]);
+        assert!(p.type_select("bz"), "closest name after the prefix");
+        assert_eq!(sel(&p), ["cherry"]);
+        assert!(!p.type_select("zz"));
+        let keep = p.selected_paths();
+        p.select_band(&[0, 1], &keep);
+        assert_eq!(sel(&p), ["apple", "banana", "cherry"]);
+        p.select_band(&[], &[]);
+        assert!(sel(&p).is_empty());
     }
 
     #[test]

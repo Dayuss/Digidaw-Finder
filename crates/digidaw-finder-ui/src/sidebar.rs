@@ -268,6 +268,21 @@ impl MainView {
                     let c = theme.accent_soft;
                     move |s, _, _, _| s.bg(c)
                 })
+                .drag_over::<crate::interact::InternalDrag>({
+                    let c = theme.accent_soft;
+                    move |s, _, _, _| s.bg(c)
+                })
+                .on_drop(
+                    cx.listener(move |this, _: &crate::interact::InternalDrag, window, cx| {
+                        if let Some(drag) = this.pending_drag.take() {
+                            let action = Action::AddToWorkspace {
+                                workspace: ix,
+                                paths: drag.paths,
+                            };
+                            this.act(action, window, cx);
+                        }
+                    }),
+                )
                 .on_drop(cx.listener(move |this, paths: &ExternalPaths, window, cx| {
                     let action = Action::AddToWorkspace {
                         workspace: ix,

@@ -8,6 +8,7 @@ mod devices_ui;
 pub mod format;
 mod home;
 pub mod icons;
+mod interact;
 pub mod keymap;
 mod main_view;
 pub mod markdown;

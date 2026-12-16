@@ -272,7 +272,7 @@ impl MainView {
                     .on_click(cx.listener(move |this, ev: &ClickEvent, window, cx| {
                         let action = Action::SearchActivate {
                             index: Some(ix),
-                            with_system: ev.modifiers().platform,
+                            with_system: ev.modifiers().secondary(),
                         };
                         this.act(action, window, cx);
                     })),
