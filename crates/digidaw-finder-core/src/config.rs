@@ -209,6 +209,10 @@ pub struct Config {
     pub shelf: Vec<PathBuf>,
     pub open_tools: Vec<OpenTool>,
     pub bookmarks: Vec<BookmarkCollection>,
+    /// Semua tab per panel (urutan sama dengan `panes`); kosong bila panel hanya punya satu tab.
+    pub tabs: Vec<Vec<PathBuf>>,
+    /// Tab yang aktif per panel (sejajar `tabs`).
+    pub active_tabs: Vec<usize>,
     /// Server jaringan favorit (sidebar).
     pub servers: Vec<crate::network::Server>,
     /// Alamat server terakhir yang disambungkan, terbaru di depan.
@@ -265,6 +269,8 @@ impl Config {
                 tools
             },
             list_columns: crate::interact::default_columns(),
+            tabs: Vec::new(),
+            active_tabs: Vec::new(),
             servers: Vec::new(),
             recent_servers: Vec::new(),
             bookmarks: vec![BookmarkCollection {

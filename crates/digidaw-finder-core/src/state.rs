@@ -951,12 +951,44 @@ impl AppState {
                 p
             })
             .collect();
+        let mut panes: Vec<PaneState> = panes;
+        let mut tabs: Vec<TabSet> = std::iter::repeat_with(TabSet::default)
+            .take(MAX_PANES)
+            .collect();
+        // Pulihkan tab: slot tab aktif diisi placeholder, panel hidup memegang tab itu.
+        for (i, dirs) in config.tabs.iter().enumerate().take(count) {
+            if dirs.len() < 2 {
+                continue;
+            }
+            let current = config
+                .active_tabs
+                .get(i)
+                .copied()
+                .unwrap_or(0)
+                .min(dirs.len() - 1);
+            let mode = panes[i].mode();
+            let stash = dirs
+                .iter()
+                .enumerate()
+                .map(|(t, d)| {
+                    if t == current {
+                        PaneState::new(PathBuf::new())
+                    } else {
+                        let mut p = PaneState::new(d.clone());
+                        p.set_mode(mode);
+                        p
+                    }
+                })
+                .collect();
+            let mut live = PaneState::new(dirs[current].clone());
+            live.set_mode(mode);
+            panes[i] = live;
+            tabs[i] = TabSet { stash, current };
+        }
         let state = Self {
             panes,
             active: 0,
-            tabs: std::iter::repeat_with(TabSet::default)
-                .take(MAX_PANES)
-                .collect(),
+            tabs,
             undo: UndoStack::default(),
             config,
             busy: None,
@@ -1015,6 +1047,17 @@ impl AppState {
     pub fn remember_panes(&mut self) {
         self.config.panes = self.panes.iter().map(|p| p.dir().to_path_buf()).collect();
         self.config.pane_modes = self.panes.iter().map(PaneState::mode).collect();
+        let multi = |p: usize| self.tab_count(p) > 1;
+        self.config.tabs = (0..self.panes.len())
+            .map(|p| {
+                if multi(p) {
+                    self.tab_dirs(p)
+                } else {
+                    Vec::new()
+                }
+            })
+            .collect();
+        self.config.active_tabs = (0..self.panes.len()).map(|p| self.active_tab(p)).collect();
     }
 
     fn scan_effect(&self, pane: usize) -> Effect {
@@ -4266,6 +4309,33 @@ mod tests {
         assert!(
             matches!(s.notices.last(), Some(n) if n.kind == NoticeKind::Error && n.text.contains("locked"))
         );
+    }
+
+    #[test]
+    fn tabs_survive_a_restart() {
+        let (mut s, _) = AppState::new(config(), Path::new("/h"));
+        s.update(Action::ShowBrowser);
+        s.update(Action::OpenInNewTab("/a/sub".into()));
+        s.update(Action::OpenInNewTab("/b".into()));
+        let dirs = s.tab_dirs(0);
+        assert_eq!(dirs.len(), 3);
+        s.update(Action::SelectTab { pane: 0, tab: 1 });
+        let active = s.active_tab(0);
+        s.remember_panes();
+        // Panel dengan satu tab tidak menambah isi config.
+        assert!(s.config.tabs[1].is_empty());
+
+        let (s2, fx) = AppState::new(s.config.clone(), Path::new("/h"));
+        assert_eq!(s2.tab_dirs(0), dirs);
+        assert_eq!(s2.active_tab(0), active);
+        assert_eq!(s2.active_pane().dir(), dirs[active]);
+        assert_eq!(s2.tab_count(1), 1);
+        assert!(fx.iter().any(|e| matches!(e, Effect::Scan { pane: 0, .. })));
+        // Memilih tab lain sesudah pulih memindai foldernya.
+        let mut s2 = s2;
+        let fx = s2.update(Action::SelectTab { pane: 0, tab: 0 });
+        assert!(fx.iter().any(|e| matches!(e, Effect::Scan { pane: 0, .. })));
+        assert_eq!(s2.active_pane().dir(), dirs[0]);
     }
 
     #[test]
