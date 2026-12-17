@@ -870,6 +870,38 @@ impl MainView {
             format!("{count} items")
         };
         let body: AnyElement = match &load {
+            // Folder terproteksi macOS (Trash, Library, dll.): jelaskan dan beri jalan pintas.
+            LoadState::Failed(msg) if is_access_denied(msg) => div()
+                .flex_1()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap_2()
+                .p_6()
+                .child(icon(Icon::Warning, 22., theme.border_strong))
+                .child(
+                    div()
+                        .text_color(theme.danger)
+                        .child("macOS is blocking access to this folder"),
+                )
+                .child(
+                    div()
+                        .text_size(px(size::LABEL))
+                        .text_color(theme.text_muted)
+                        .child(
+                            "Allow Digidaw Finder under Privacy & Security, Full Disk Access, then press ⌘R.",
+                        ),
+                )
+                .child(div().mt_1().child(self.outline_button(
+                    format!("fda-{pane_ix}"),
+                    None,
+                    "Open Privacy Settings",
+                    theme,
+                    Action::OpenFullDiskAccessSettings,
+                    cx,
+                )))
+                .into_any_element(),
             LoadState::Failed(msg) => message(
                 Icon::Warning,
                 format!("Cannot open this folder: {msg}"),
@@ -1040,4 +1072,10 @@ impl MainView {
             }))
             .into_any_element()
     }
+}
+
+/// Galat izin dari OS ("Operation not permitted" / "Permission denied").
+fn is_access_denied(msg: &str) -> bool {
+    let m = msg.to_lowercase();
+    m.contains("operation not permitted") || m.contains("permission denied")
 }

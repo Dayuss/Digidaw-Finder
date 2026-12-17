@@ -515,14 +515,16 @@ impl MainView {
                     .scan(dir, ListOptions { show_hidden }, sort);
                 // Mengganti task lama = drop handle lama = scan lama dibatalkan.
                 let scanned_dir = dir_for_counts;
+                let queued_at = std::time::Instant::now();
                 self.scan_tasks[pane] = Some(cx.spawn(async move |this, cx| {
                     let result = match handle.result().await {
                         Ok(out) => {
                             if std::env::var_os("DIGIDAW_FINDER_TRACE").is_some() {
                                 eprintln!(
-                                    "[trace] scan pane={pane} items={} took={:?} dir={}",
+                                    "[trace] scan pane={pane} items={} took={:?} total={:?} dir={}",
                                     out.listing.nodes.len(),
                                     out.elapsed,
+                                    queued_at.elapsed(),
                                     out.dir.display()
                                 );
                             }
