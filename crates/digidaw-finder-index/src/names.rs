@@ -3,6 +3,7 @@
 //! Dibangun sekali di latar belakang (walk paralel dengan crate `ignore`), lalu diperbarui
 //! inkremental dari event watcher. Query hanya membaca memori, tidak menyentuh disk.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -61,6 +62,43 @@ impl IndexScope {
             })
         };
         self.roots.iter().any(visible_under) && !self.exclude.iter().any(|e| path.starts_with(e))
+    }
+}
+
+/// `.gitignore` per folder untuk satu kali `apply_changes` (dibaca sekali per folder).
+#[derive(Default)]
+struct IgnoreCache(std::collections::HashMap<PathBuf, Option<ignore::gitignore::Gitignore>>);
+
+impl IgnoreCache {
+    /// Aturan dari root indeks turun ke folder induk; aturan yang lebih dalam menang
+    /// (termasuk `!pengecualian`), seperti `WalkBuilder` saat build.
+    fn is_ignored(&mut self, scope: &IndexScope, path: &Path, is_dir: bool) -> bool {
+        let Some(root) = scope.roots.iter().find(|r| path.starts_with(r)) else {
+            return false;
+        };
+        let mut dirs: Vec<&Path> = path
+            .ancestors()
+            .skip(1)
+            .take_while(|d| d.starts_with(root))
+            .collect();
+        dirs.reverse();
+        let mut ignored = false;
+        for dir in dirs {
+            let rules = self.0.entry(dir.to_path_buf()).or_insert_with(|| {
+                let file = dir.join(".gitignore");
+                file.is_file()
+                    .then(|| ignore::gitignore::Gitignore::new(&file).0)
+            });
+            if let Some(rules) = rules {
+                let m = rules.matched_path_or_any_parents(path, is_dir);
+                if m.is_ignore() {
+                    ignored = true;
+                } else if m.is_whitelist() {
+                    ignored = false;
+                }
+            }
+        }
+        ignored
     }
 }
 
@@ -171,25 +209,30 @@ impl NameIndex {
     /// Terapkan perubahan dari watcher: path yang ada dimasukkan/diperbarui, yang hilang
     /// (beserta isinya) dihapus.
     pub fn apply_changes(&mut self, scope: &IndexScope, changed: &[PathBuf]) {
-        let mut removed: Vec<&Path> = Vec::new();
-        for path in changed {
-            let Some(p) = path.to_str() else { continue };
-            self.entries.retain(|e| &*e.path != p);
+        // Path di luar lingkup tidak pernah ada di indeks (watcher ribut di Library, target/, dll.):
+        // dilewati. Sisanya diproses dengan satu lintasan atas indeks, bukan satu per path.
+        let relevant: Vec<&PathBuf> = changed.iter().filter(|p| scope.allows(p)).collect();
+        let touched: HashSet<&str> = relevant.iter().filter_map(|p| p.to_str()).collect();
+        self.entries.retain(|e| !touched.contains(&*e.path));
+        let mut removed: HashSet<&Path> = HashSet::new();
+        let mut ignores = IgnoreCache::default();
+        for path in relevant {
             match std::fs::symlink_metadata(path) {
-                Ok(meta) if scope.allows(path) => {
+                // Build awal menghormati .gitignore (target/, node_modules/, ...): watcher juga.
+                Ok(meta) if ignores.is_ignored(scope, path, meta.is_dir()) => {}
+                Ok(meta) => {
                     if let Some(e) = Entry::new(path, meta.is_dir()) {
                         self.entries.push(e);
                     }
                 }
-                Ok(_) => {}
-                Err(_) => removed.push(path),
+                Err(_) => {
+                    removed.insert(path);
+                }
             }
         }
         if !removed.is_empty() {
-            self.entries.retain(|e| {
-                let p = Path::new(&*e.path);
-                !removed.iter().any(|r| p.starts_with(r))
-            });
+            self.entries
+                .retain(|e| !Path::new(&*e.path).ancestors().any(|a| removed.contains(a)));
         }
     }
 
@@ -443,8 +486,46 @@ mod tests {
         let r = idx.query("fresh", 10, &CancelToken::new()).unwrap();
         assert_eq!(names(&r.files), ["fresh-idea.txt"]);
 
-        // Folder dihapus → isinya ikut keluar dari indeks.
+        // File di folder yang di-gitignore tidak masuk indeks lewat watcher (sama seperti build).
+        fs::write(p.join(".gitignore"), "build/\n*.o\n!keep.o\n").unwrap();
+        fs::create_dir_all(p.join("Projects/build")).unwrap();
+        for f in [
+            "Projects/build/out.txt",
+            "Projects/obj.o",
+            "Projects/keep.o",
+            "Projects/src-new.txt",
+        ] {
+            fs::write(p.join(f), "x").unwrap();
+        }
+        idx.apply_changes(
+            &scope,
+            &[
+                p.join("Projects/build"),
+                p.join("Projects/build/out.txt"),
+                p.join("Projects/obj.o"),
+                p.join("Projects/keep.o"),
+                p.join("Projects/src-new.txt"),
+            ],
+        );
+        let found = |q: &str| {
+            !idx.query(q, 10, &CancelToken::new())
+                .unwrap()
+                .files
+                .is_empty()
+        };
+        assert!(
+            !found("out.txt") && !found("obj.o"),
+            "ignored paths stay out"
+        );
+        assert!(
+            found("keep.o") && found("src-new"),
+            "whitelisted and normal paths come in"
+        );
+
+        // Folder dihapus → isinya ikut keluar dari indeks; path ribut di luar lingkup diabaikan.
         fs::remove_dir_all(p.join("Projects")).unwrap();
+        let noise: Vec<_> = (0..50).map(|i| p.join(format!("Library/n{i}"))).collect();
+        idx.apply_changes(&scope, &noise);
         idx.apply_changes(&scope, &[p.join("Projects")]);
         assert!(
             idx.query("report", 10, &CancelToken::new())

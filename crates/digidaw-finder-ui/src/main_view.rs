@@ -944,11 +944,13 @@ impl MainView {
                 let Ok(volumes) = scanner.run(|| list_volumes(Path::new("/Volumes"))).await else {
                     break;
                 };
-                let action = Action::VolumesChanged(volumes);
-                if this
-                    .update(cx, |this, cx| this.dispatch(action, cx))
-                    .is_err()
-                {
+                // Render ulang seluruh jendela hanya bila daftarnya benar-benar berubah.
+                let changed = this.update(cx, |this, cx| {
+                    if this.state.volumes != volumes {
+                        this.dispatch(Action::VolumesChanged(volumes), cx);
+                    }
+                });
+                if changed.is_err() {
                     break;
                 }
                 cx.background_executor().timer(VOLUME_POLL).await;
