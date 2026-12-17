@@ -209,6 +209,10 @@ pub struct Config {
     pub shelf: Vec<PathBuf>,
     pub open_tools: Vec<OpenTool>,
     pub bookmarks: Vec<BookmarkCollection>,
+    /// Server jaringan favorit (sidebar).
+    pub servers: Vec<crate::network::Server>,
+    /// Alamat server terakhir yang disambungkan, terbaru di depan.
+    pub recent_servers: Vec<String>,
     /// Urutan dan lebar kolom mode List.
     pub list_columns: Vec<crate::interact::ListColumn>,
 }
@@ -261,6 +265,8 @@ impl Config {
                 tools
             },
             list_columns: crate::interact::default_columns(),
+            servers: Vec::new(),
+            recent_servers: Vec::new(),
             bookmarks: vec![BookmarkCollection {
                 name: "Reading list".into(),
                 items: Vec::new(),

@@ -16,6 +16,7 @@ use crate::config::{Config, LinkPreview};
 use crate::interact::{COLUMN_WIDTHS, ColumnKind, FileInfo, ListColumn, normalize_columns};
 use crate::layout::MAX_PANES;
 use crate::layout::{LayoutKind, SavedLayout};
+use crate::network::{MAX_RECENT_SERVERS, Server, ServerAddr};
 use crate::node::FileKind;
 use crate::node::FsNode;
 use crate::ops::{self, validate_name};
@@ -96,6 +97,10 @@ pub enum Modal {
         index: usize,
         name: String,
     },
+    /// Go to Folder (⇧⌘G).
+    GoToFolder,
+    /// Connect to Server: alamat diketik, favorit dan terakhir dipilih dari daftar.
+    ConnectServer,
     ConfirmCleanDevCaches {
         count: usize,
         bytes: u64,
@@ -125,6 +130,8 @@ impl Modal {
                 | Modal::Search
                 | Modal::SaveLayout { .. }
                 | Modal::NewWorkspace { .. }
+                | Modal::ConnectServer
+                | Modal::GoToFolder
                 | Modal::AddBookmark { .. }
                 | Modal::NewCollection { .. }
         )
@@ -133,6 +140,32 @@ impl Modal {
     /// Modal yang mengambil fokus keyboard (memblokir navigasi browser). Peek tidak.
     pub fn takes_focus(&self) -> bool {
         !matches!(self, Modal::Peek)
+    }
+}
+
+/// Saran folder untuk dialog Go to Folder.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GoToState {
+    pub text: String,
+    pub generation: u64,
+    pub items: Vec<PathBuf>,
+    /// Saran yang dipilih dengan ↑/↓; `None` = Enter membuka teks yang diketik.
+    pub selected: Option<usize>,
+}
+
+impl GoToState {
+    fn step(&mut self, delta: isize) {
+        let n = self.items.len();
+        if n == 0 {
+            return;
+        }
+        self.selected = match (self.selected, delta.signum()) {
+            (None, 1) => Some(0),
+            (None, _) => Some(n - 1),
+            (Some(i), 1) => Some((i + 1).min(n - 1)),
+            (Some(0), _) => None,
+            (Some(i), _) => Some(i - 1),
+        };
     }
 }
 
@@ -543,6 +576,27 @@ pub enum Action {
     VolumesChanged(Vec<Volume>),
     /// Lepas (eject) volume di `path`.
     EjectVolume(PathBuf),
+    /// Buka dialog Go to Folder.
+    BeginGoToFolder,
+    /// Teks Go to Folder berubah: minta saran folder.
+    GoToQuery(String),
+    GoToSuggestions {
+        generation: u64,
+        items: Vec<PathBuf>,
+    },
+    /// Hasil memeriksa path yang diketik: folder tujuan, atau alasan gagal.
+    GoToResolved(std::result::Result<PathBuf, String>),
+    /// Buka dialog Connect to Server.
+    BeginConnectServer,
+    /// Sambungkan (mount) alamat server lalu buka di panel aktif.
+    ConnectServer(String),
+    ServerMounted {
+        url: String,
+        result: std::result::Result<PathBuf, String>,
+    },
+    /// Tambah ke / hapus dari favorit sidebar.
+    ToggleServerFavorite(String),
+    RemoveServer(usize),
     EjectFinished {
         path: PathBuf,
         name: String,
@@ -771,6 +825,21 @@ pub enum Effect {
         path: PathBuf,
         name: String,
     },
+    /// Cari saran folder untuk teks Go to Folder (thread latar).
+    CompleteGoTo {
+        generation: u64,
+        text: String,
+        home: PathBuf,
+        cwd: PathBuf,
+    },
+    /// Periksa path Go to Folder (thread latar); hasilnya `Action::GoToResolved`.
+    ResolveGoTo {
+        text: String,
+        home: PathBuf,
+        cwd: PathBuf,
+    },
+    /// Mount share jaringan di thread latar; hasilnya `Action::ServerMounted`.
+    MountServer(crate::network::ServerAddr),
     FetchLinkPreview {
         url: String,
     },
@@ -821,6 +890,7 @@ pub struct AppState {
     pub workspace_status: Vec<ItemStatus>,
     pub shelf_open: bool,
     pub search: SearchState,
+    pub goto: GoToState,
     pub index_status: IndexStatus,
     pub recent: Vec<RecentItem>,
     pub disk: Option<DiskSpace>,
@@ -879,6 +949,7 @@ impl AppState {
             workspace_status: Vec::new(),
             shelf_open: false,
             search: SearchState::default(),
+            goto: GoToState::default(),
             index_status: IndexStatus::NotStarted,
             recent: Vec::new(),
             disk: None,
@@ -1050,6 +1121,20 @@ impl AppState {
         (0..self.panes.len()).map(|p| self.reload(p)).collect()
     }
 
+    /// Validasi alamat; efek mount, atau notice error bila alamatnya tidak sah.
+    fn connect_server(&mut self, text: &str) -> Vec<Effect> {
+        match ServerAddr::parse(text) {
+            Ok(addr) => {
+                let msg = format!("Connecting to {}…", addr.label());
+                vec![
+                    self.notice(NoticeKind::Info, msg),
+                    Effect::MountServer(addr),
+                ]
+            }
+            Err(e) => vec![self.notice(NoticeKind::Error, e)],
+        }
+    }
+
     fn notice(&mut self, kind: NoticeKind, text: impl Into<String>) -> Effect {
         let id = self.next_notice;
         self.next_notice += 1;
@@ -1179,6 +1264,11 @@ impl AppState {
                 | A::Reload { .. }
                 | A::VolumesChanged(_)
                 | A::EjectFinished { .. }
+                | A::ServerMounted { .. }
+                | A::GoToQuery(_)
+                | A::GoToSuggestions { .. }
+                | A::GoToResolved(_)
+                | A::ToggleServerFavorite(_)
                 | A::SetICloud(_)
                 | A::WorkspaceChecked { .. }
                 | A::DropPaths { .. }
@@ -2046,6 +2136,84 @@ impl AppState {
                 });
                 fx
             }
+            A::BeginGoToFolder => {
+                self.goto = GoToState::default();
+                self.modal = Some(Modal::GoToFolder);
+                Vec::new()
+            }
+            A::GoToQuery(text) => {
+                if self.modal != Some(Modal::GoToFolder) || text == self.goto.text {
+                    return Ok(Vec::new());
+                }
+                let g = &mut self.goto;
+                g.generation += 1;
+                g.text = text.clone();
+                g.items.clear();
+                g.selected = None;
+                vec![Effect::CompleteGoTo {
+                    generation: g.generation,
+                    text,
+                    home: self.home.clone(),
+                    cwd: self.active_pane().dir().to_path_buf(),
+                }]
+            }
+            A::GoToSuggestions { generation, items } => {
+                if generation == self.goto.generation {
+                    self.goto.items = items;
+                }
+                Vec::new()
+            }
+            A::GoToResolved(result) => match result {
+                Ok(dir) => {
+                    self.modal = None;
+                    self.update(A::NavigateActive(dir))
+                }
+                Err(e) => vec![self.notice(NoticeKind::Error, e)],
+            },
+            A::BeginConnectServer => {
+                self.modal = Some(Modal::ConnectServer);
+                Vec::new()
+            }
+            A::ConnectServer(text) => self.connect_server(&text),
+            A::ServerMounted { url, result } => match result {
+                Err(e) => {
+                    let label = ServerAddr::parse(&url).map_or(url, |a| a.label());
+                    let msg = format!("Could not connect to {label}: {e}");
+                    vec![self.notice(NoticeKind::Error, msg)]
+                }
+                Ok(path) => {
+                    let recent = &mut self.config.recent_servers;
+                    recent.retain(|u| *u != url);
+                    recent.insert(0, url);
+                    recent.truncate(MAX_RECENT_SERVERS);
+                    let mut fx = vec![Effect::SaveConfig];
+                    fx.extend(self.update(A::NavigateActive(path)));
+                    fx
+                }
+            },
+            A::ToggleServerFavorite(text) => {
+                let Ok(addr) = ServerAddr::parse(&text) else {
+                    return Ok(Vec::new());
+                };
+                let url = addr.url();
+                match self.config.servers.iter().position(|s| s.url == url) {
+                    Some(ix) => {
+                        self.config.servers.remove(ix);
+                    }
+                    None => self.config.servers.push(Server {
+                        name: addr.label(),
+                        url,
+                    }),
+                }
+                vec![Effect::SaveConfig]
+            }
+            A::RemoveServer(ix) => {
+                if ix < self.config.servers.len() {
+                    self.config.servers.remove(ix);
+                    return Ok(vec![Effect::SaveConfig]);
+                }
+                Vec::new()
+            }
             A::EjectFinished { path, name, error } => match error {
                 None => {
                     self.volumes.retain(|v| v.path != path);
@@ -2160,7 +2328,11 @@ impl AppState {
                 Vec::new()
             }
             A::SearchMove(delta) => {
-                self.search.move_selection(delta);
+                if self.modal == Some(Modal::GoToFolder) {
+                    self.goto.step(delta);
+                } else {
+                    self.search.move_selection(delta);
+                }
                 Vec::new()
             }
             A::SearchActivate { index, with_system } => self.activate_search(index, with_system),
@@ -2409,6 +2581,30 @@ impl AppState {
                     Effect::SaveConfig,
                     self.notice(NoticeKind::Info, format!("Saved layout “{name}”")),
                 ]
+            }
+            Modal::GoToFolder => {
+                if let Some(dir) = self
+                    .goto
+                    .selected
+                    .and_then(|i| self.goto.items.get(i))
+                    .cloned()
+                {
+                    self.modal = None;
+                    return self.update(Action::NavigateActive(dir));
+                }
+                vec![Effect::ResolveGoTo {
+                    text,
+                    home: self.home.clone(),
+                    cwd: self.active_pane().dir().to_path_buf(),
+                }]
+            }
+            Modal::ConnectServer => {
+                let fx = self.connect_server(&text);
+                if !fx.iter().any(|e| matches!(e, Effect::MountServer(_))) {
+                    return fx;
+                }
+                self.modal = None;
+                fx
             }
             Modal::NewWorkspace { .. } => {
                 let name = text.trim().to_string();
@@ -3820,6 +4016,112 @@ mod tests {
         });
         select(&mut s, 0);
         assert!(s.update(Action::MoveHorizontal(1)).is_empty());
+    }
+
+    #[test]
+    fn connect_server_validates_remembers_and_favorites() {
+        let (mut s, _) = AppState::new(config(), Path::new("/h"));
+        // Alamat tidak sah: hanya notice error, modal tetap.
+        s.update(Action::BeginConnectServer);
+        let fx = s.update(Action::CommitModal("smb://192.168.1.10".into()));
+        assert!(!fx.iter().any(|e| matches!(e, Effect::MountServer(_))));
+        assert_eq!(s.modal, Some(Modal::ConnectServer));
+        // IP + share sah: modal tutup, mount diminta.
+        let fx = s.update(Action::CommitModal("192.168.1.10/Public".into()));
+        assert!(fx.iter().any(
+            |e| matches!(e, Effect::MountServer(a) if a.url() == "smb://192.168.1.10/Public")
+        ));
+        assert!(s.modal.is_none());
+        // Berhasil: masuk daftar terakhir (tanpa duplikat, maksimum) dan panel aktif pindah.
+        let url = "smb://192.168.1.10/Public".to_string();
+        for _ in 0..2 {
+            s.update(Action::ServerMounted {
+                url: url.clone(),
+                result: Ok("/Volumes/Public".into()),
+            });
+        }
+        assert_eq!(s.config.recent_servers, vec![url.clone()]);
+        assert_eq!(s.active_pane().dir(), Path::new("/Volumes/Public"));
+        for n in 0..12 {
+            s.update(Action::ServerMounted {
+                url: format!("smb://10.0.0.{n}/s"),
+                result: Ok("/Volumes/s".into()),
+            });
+        }
+        assert_eq!(s.config.recent_servers.len(), MAX_RECENT_SERVERS);
+        assert_eq!(s.config.recent_servers[0], "smb://10.0.0.11/s");
+        // Gagal: tidak masuk daftar terakhir.
+        s.update(Action::ServerMounted {
+            url: "smb://9.9.9.9/x".into(),
+            result: Err("timed out".into()),
+        });
+        assert!(
+            !s.config
+                .recent_servers
+                .iter()
+                .any(|u| u.contains("9.9.9.9"))
+        );
+        // Favorit: toggle menambah lalu menghapus; alamat dinormalkan.
+        s.update(Action::ToggleServerFavorite("10.0.0.1/s".into()));
+        assert_eq!(s.config.servers.len(), 1);
+        assert_eq!(s.config.servers[0].url, "smb://10.0.0.1/s");
+        s.update(Action::ToggleServerFavorite("smb://10.0.0.1/s".into()));
+        assert!(s.config.servers.is_empty());
+    }
+
+    #[test]
+    fn go_to_folder_flow() {
+        let (mut s, _) = AppState::new(config(), Path::new("/h"));
+        s.update(Action::BeginGoToFolder);
+        assert_eq!(s.modal, Some(Modal::GoToFolder));
+        // Mengetik meminta saran; hasil basi (generation lama) diabaikan.
+        let fx = s.update(Action::GoToQuery("/tm".into()));
+        let Some(Effect::CompleteGoTo { generation, .. }) = fx.first() else {
+            panic!("expected CompleteGoTo, got {fx:?}");
+        };
+        let g = *generation;
+        assert!(
+            s.update(Action::GoToQuery("/tm".into())).is_empty(),
+            "same text ignored"
+        );
+        s.update(Action::GoToSuggestions {
+            generation: g - 1,
+            items: vec!["/old".into()],
+        });
+        assert!(s.goto.items.is_empty());
+        s.update(Action::GoToSuggestions {
+            generation: g,
+            items: vec!["/tmp".into(), "/tmpx".into()],
+        });
+        // Tanpa pilihan panah: Enter memeriksa teks yang diketik.
+        let fx = s.update(Action::CommitModal("/tm".into()));
+        assert!(matches!(fx.first(), Some(Effect::ResolveGoTo { text, .. }) if text == "/tm"));
+        assert_eq!(
+            s.modal,
+            Some(Modal::GoToFolder),
+            "stays open until resolved"
+        );
+        // Gagal: modal tetap; berhasil: modal tutup dan panel aktif pindah.
+        s.update(Action::GoToResolved(Err("nope".into())));
+        assert_eq!(s.modal, Some(Modal::GoToFolder));
+        s.update(Action::GoToResolved(Ok("/tmp".into())));
+        assert!(s.modal.is_none());
+        assert_eq!(s.active_pane().dir(), Path::new("/tmp"));
+        // ↑/↓ memilih saran; Enter membukanya langsung.
+        s.update(Action::BeginGoToFolder);
+        s.update(Action::GoToQuery("/v".into()));
+        let g = s.goto.generation;
+        s.update(Action::GoToSuggestions {
+            generation: g,
+            items: vec!["/var".into(), "/vol".into()],
+        });
+        s.update(Action::SearchMove(1));
+        s.update(Action::SearchMove(1));
+        assert_eq!(s.goto.selected, Some(1));
+        s.update(Action::SearchMove(1));
+        assert_eq!(s.goto.selected, Some(1), "stops at the end");
+        s.update(Action::CommitModal("/v".into()));
+        assert_eq!(s.active_pane().dir(), Path::new("/vol"));
     }
 
     #[test]

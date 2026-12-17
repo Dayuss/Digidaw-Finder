@@ -1,15 +1,12 @@
-//! Token desain Digidaw Finder (Hallmark · tema Console). Semua warna dan font UI lewat sini.
-//!
-//! Hallmark · theme: console (graphite gelap, paper terang) · shape: app screen · scope: app ·
-//! redesign: full · fonts: sistem (SF Pro + SF Mono) · deal: 2/3, seed native-macos-dual-pane-file-5df9
+//! Token desain Digidaw Finder (ADR 0008). Semua warna dan font UI lewat sini.
 //!
 //! Makna warna (jangan ditukar):
-//! - `accent` (amber) = orang: aksi utama, seleksi, item yang sedang aktif.
-//! - `cool` (biru) = instrumen: nilai terukur (ukuran, jumlah, status git, waktu).
+//! - `accent` (biru) = orang: aksi utama, item aktif di sidebar/tab, panel aktif.
+//! - `cool` = instrumen: nilai terukur (ukuran, jumlah, status git, waktu).
 //! - `ok` / `bad` hanya untuk status dan perbedaan.
 //!
-//! Permukaan: tiga tingkat terang (`paper3` < `bg` < `surface`), dipisah garis 1px `border`;
-//! tanpa bayangan dan tanpa gradien.
+//! Permukaan datar bertingkat (sidebar < isi < toolbar < `surface`); dipisah oleh beda terang,
+//! garis hanya bila perlu; tanpa gradien.
 
 use gpui::{App, Global, Hsla, WindowAppearance, rgb, rgba};
 
@@ -51,11 +48,11 @@ pub mod size {
 /// Tinggi kontrol dan baris.
 pub mod metric {
     pub const CONTROL: f32 = 28.;
-    pub const ROW: f32 = 26.;
-    pub const SIDEBAR_ROW: f32 = 26.;
+    pub const ROW: f32 = 28.;
+    pub const SIDEBAR_ROW: f32 = 28.;
     pub const TOOLBAR: f32 = 44.;
     pub const RADIUS_PANEL: f32 = 8.;
-    pub const RADIUS_CONTROL: f32 = 6.;
+    pub const RADIUS_CONTROL: f32 = 4.;
     pub const ICON: f32 = 15.;
 }
 
@@ -103,70 +100,70 @@ pub struct Theme {
 impl Global for Theme {}
 
 impl Theme {
-    /// Console · paper.
+    /// Terang.
     pub fn light() -> Self {
         Self {
             dark: false,
-            bg: rgb(0xfaf8f4).into(),
-            paper3: rgb(0xf2f0eb).into(),
-            sidebar_bg: rgb(0xf2f0eb).into(),
-            toolbar_bg: rgb(0xfaf8f4).into(),
-            header_bg: rgb(0xf2f0eb).into(),
+            bg: rgb(0xf2f3fb).into(),
+            paper3: rgb(0xffffff).into(),
+            sidebar_bg: rgb(0xffffff).into(),
+            toolbar_bg: rgb(0xecedf6).into(),
+            header_bg: rgb(0xecedf6).into(),
             surface: rgb(0xffffff).into(),
-            input_bg: rgb(0xf2f0eb).into(),
-            border: rgb(0xdad7d2).into(),
-            border_strong: rgb(0xbab7b0).into(),
-            text: rgb(0x17130f).into(),
-            text_secondary: rgb(0x37322e).into(),
-            text_muted: rgb(0x625c58).into(),
-            accent: rgb(0xa15c00).into(),
-            selection_text: rgb(0xfffbf4).into(),
-            accent_soft: rgb(0xf6e2c0).into(),
-            selection: rgb(0xf6e2c0).into(),
-            selected_text: rgb(0x17130f).into(),
-            selection_inactive: rgb(0xe6e3dd).into(),
-            cool: rgb(0x116bb5).into(),
-            cool_soft: rgb(0xd9eafc).into(),
+            input_bg: rgb(0xecedf6).into(),
+            border: rgb(0xdde0ea).into(),
+            border_strong: rgb(0xa9aebb).into(),
+            text: rgb(0x191c21).into(),
+            text_secondary: rgb(0x414752).into(),
+            text_muted: rgb(0x626772).into(),
+            accent: rgb(0x004e99).into(),
+            selection_text: rgb(0xffffff).into(),
+            accent_soft: rgb(0xd6e3ff).into(),
+            selection: rgb(0xcfdcee).into(),
+            selected_text: rgb(0x191c21).into(),
+            selection_inactive: rgb(0xe1e2ea).into(),
+            cool: rgb(0x495f83).into(),
+            cool_soft: rgb(0xd6e3ff).into(),
             ok: rgb(0x1d7d3e).into(),
             ok_soft: rgb(0xdef1e1).into(),
-            danger: rgb(0xb63132).into(),
-            danger_soft: rgb(0xffe4e1).into(),
-            hover: rgba(0x17130f0d).into(),
-            focus: rgb(0xa15c00).into(),
-            backdrop: rgba(0x17130f40).into(),
+            danger: rgb(0xba1a1a).into(),
+            danger_soft: rgb(0xffdad6).into(),
+            hover: rgba(0x191c210f).into(),
+            focus: rgb(0x004e99).into(),
+            backdrop: rgba(0x191c2140).into(),
         }
     }
 
-    /// Console · graphite.
+    /// Gelap.
     pub fn dark() -> Self {
         Self {
             dark: true,
-            bg: rgb(0x0d1013).into(),
-            paper3: rgb(0x06080b).into(),
-            sidebar_bg: rgb(0x080a0d).into(),
-            toolbar_bg: rgb(0x0d1013).into(),
-            header_bg: rgb(0x15191c).into(),
-            surface: rgb(0x15191c).into(),
-            input_bg: rgb(0x06080b).into(),
-            border: rgb(0x2d3135).into(),
-            border_strong: rgb(0x484e54).into(),
-            text: rgb(0xeceff2).into(),
-            text_secondary: rgb(0xc3c8cc).into(),
-            text_muted: rgb(0x9da2a8).into(),
-            accent: rgb(0xf7b83d).into(),
-            selection_text: rgb(0x1c0e00).into(),
-            accent_soft: rgb(0x38280a).into(),
-            selection: rgb(0x38280a).into(),
-            selected_text: rgb(0xeceff2).into(),
-            selection_inactive: rgb(0x22272b).into(),
-            cool: rgb(0x6ebcfc).into(),
-            cool_soft: rgb(0x142e43).into(),
+            bg: rgb(0x191c21).into(),
+            paper3: rgb(0x0b0e14).into(),
+            sidebar_bg: rgb(0x0b0e14).into(),
+            toolbar_bg: rgb(0x1d2026).into(),
+            header_bg: rgb(0x1d2026).into(),
+            surface: rgb(0x272a30).into(),
+            input_bg: rgb(0x0b0e14).into(),
+            border: rgb(0x2e323a).into(),
+            border_strong: rgb(0x5b616d).into(),
+            text: rgb(0xe1e2ea).into(),
+            text_secondary: rgb(0xc1c6d4).into(),
+            text_muted: rgb(0x959ba8).into(),
+            accent: rgb(0xa8c8ff).into(),
+            selection_text: rgb(0x003062).into(),
+            accent_soft: rgb(0x263a58).into(),
+            selection: rgb(0x353d4d).into(),
+            selected_text: rgb(0xe1e2ea).into(),
+            selection_inactive: rgb(0x272a30).into(),
+            cool: rgb(0xb1c7f1).into(),
+            cool_soft: rgb(0x193152).into(),
             ok: rgb(0x61cb7c).into(),
             ok_soft: rgb(0x162519).into(),
-            danger: rgb(0xf66d67).into(),
-            danger_soft: rgb(0x2f1a18).into(),
-            hover: rgba(0xeceff20f).into(),
-            focus: rgb(0xf7b83d).into(),
+            danger: rgb(0xffb4ab).into(),
+            danger_soft: rgb(0x3b1518).into(),
+            hover: rgba(0xe1e2ea12).into(),
+            focus: rgb(0xa8c8ff).into(),
             backdrop: rgba(0x00000099).into(),
         }
     }

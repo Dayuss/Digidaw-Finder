@@ -9,10 +9,12 @@ mod compare;
 mod config;
 mod device_import;
 mod error;
+mod goto;
 mod history;
 mod interact;
 mod layout;
 mod list;
+mod network;
 mod node;
 mod ops;
 mod pane;
@@ -45,6 +47,7 @@ pub use device_import::{
     plan_import,
 };
 pub use error::{CoreError, Result};
+pub use goto::{check as check_goto, resolve as resolve_goto, suggest as suggest_goto};
 pub use history::History;
 pub use interact::{
     COLUMN_WIDTHS, ColumnKind, FileInfo, ListColumn, Swipe, TypeAhead, band_rows, band_tiles,
@@ -52,6 +55,7 @@ pub use interact::{
 };
 pub use layout::{LayoutKind, MAX_PANES, SavedLayout};
 pub use list::{ListOptions, Listing, SkippedEntry, list_dir};
+pub use network::{MAX_RECENT_SERVERS, Server, ServerAddr};
 pub use node::{CloudStatus, FileKind, FsNode};
 pub use ops::{
     ItemError, Outcome, Transfer, batch_rename, copy_items, create_dir, move_items, rename,
@@ -65,7 +69,7 @@ pub use search::{
 pub use sort::{SortDirection, SortKey, SortSpec, natural_cmp, sort_nodes};
 pub use state::{
     Action, AppState, BatchRenameState, CompareState, ContextMenu, DropMode, Effect, FileClipboard,
-    FileOp, Modal, Notice, NoticeKind, OpResult, TabSet, View, execute, is_markdown,
+    FileOp, GoToState, Modal, Notice, NoticeKind, OpResult, TabSet, View, execute, is_markdown,
 };
 pub use trash::{DirTrash, Trash};
 pub use undo::Step;

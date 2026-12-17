@@ -226,6 +226,151 @@ impl MainView {
                 .child(hint(
                     "A workspace links folders and files without moving them",
                 )),
+            Modal::GoToFolder => {
+                let goto = &self.state.goto;
+                let rows: Vec<_> = goto
+                    .items
+                    .iter()
+                    .enumerate()
+                    .map(|(ix, path)| {
+                        let selected = goto.selected == Some(ix);
+                        let target = path.clone();
+                        let shown = path.display().to_string();
+                        div()
+                            .id(("goto", ix))
+                            .px_2()
+                            .h(px(28.))
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .gap_2()
+                            .rounded_md()
+                            .cursor_pointer()
+                            .text_size(px(13.))
+                            .when(selected, |d| d.bg(theme.selection))
+                            .hover(|s| s.bg(theme.hover))
+                            .child(icon(Icon::Folder, 15., theme.text_muted))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .overflow_hidden()
+                                    .whitespace_nowrap()
+                                    .text_ellipsis()
+                                    .child(shown),
+                            )
+                            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                                this.act(Action::CloseModal, window, cx);
+                                this.act(Action::NavigateActive(target.clone()), window, cx);
+                            }))
+                    })
+                    .collect();
+                card.w(px(520.))
+                    .child(title("Go to folder".into()))
+                    .children(self.input.clone())
+                    .children(rows)
+                    .child(keys(
+                        &[("↑↓", "pick"), ("Enter", "go"), ("Esc", "cancel")],
+                        cx,
+                    ))
+            }
+            Modal::ConnectServer => {
+                let servers = &self.state.config.servers;
+                let recent = &self.state.config.recent_servers;
+                let favorite = |url: &str| servers.iter().any(|s| s.url == url);
+                let entry = |id: &'static str, ix: usize, url: String, label: String| {
+                    let starred = favorite(&url);
+                    let (go, star) = (url.clone(), url);
+                    div()
+                        .id((id, ix))
+                        .px_2()
+                        .h(px(30.))
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .gap_2()
+                        .rounded_md()
+                        .cursor_pointer()
+                        .text_size(px(13.))
+                        .hover(|s| s.bg(theme.hover))
+                        .child(icon(Icon::Drive, 15., theme.text_muted))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .text_ellipsis()
+                                .child(label),
+                        )
+                        .child(
+                            div()
+                                .id((id, ix + 1000))
+                                .size(px(22.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded(px(4.))
+                                .hover(|s| s.bg(theme.hover))
+                                .child(icon(
+                                    Icon::Pin,
+                                    13.,
+                                    if starred { theme.accent } else { theme.text_muted },
+                                ))
+                                .tooltip(crate::widgets::tip(if starred {
+                                    "Remove from the sidebar"
+                                } else {
+                                    "Keep in the sidebar"
+                                }))
+                                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                                    cx.stop_propagation();
+                                    let action = Action::ToggleServerFavorite(star.clone());
+                                    this.act(action, window, cx);
+                                })),
+                        )
+                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                            this.act(Action::CloseModal, window, cx);
+                            this.act(Action::ConnectServer(go.clone()), window, cx);
+                        }))
+                };
+                let group = |name: &'static str| {
+                    div()
+                        .px_2()
+                        .pt_1()
+                        .text_size(px(11.))
+                        .text_color(theme.text_muted)
+                        .child(name)
+                };
+                // Favorit dulu; alamat terakhir yang sudah jadi favorit tidak diulang.
+                let favs: Vec<_> = servers
+                    .iter()
+                    .enumerate()
+                    .map(|(ix, s)| entry("srv-fav", ix, s.url.clone(), s.name.clone()))
+                    .collect();
+                let recents: Vec<_> = recent
+                    .iter()
+                    .filter(|u| !favorite(u))
+                    .enumerate()
+                    .map(|(ix, u)| {
+                        let label = digidaw_finder_core::ServerAddr::parse(u)
+                            .map_or_else(|_| u.clone(), |a| a.label());
+                        entry("srv-recent", ix, u.clone(), label)
+                    })
+                    .collect();
+                card.w(px(460.))
+                    .child(title("Connect to server".into()))
+                    .children(self.input.clone())
+                    .child(hint(
+                        "An IP or name plus the share, e.g. 192.168.1.10/Public or smb://nas/Media. macOS or Windows asks for the password.",
+                    ))
+                    .when(!favs.is_empty(), |d| {
+                        d.child(group("Favorites")).children(favs)
+                    })
+                    .when(!recents.is_empty(), |d| {
+                        d.child(group("Recent")).children(recents)
+                    })
+                    .child(keys(&[("Enter", "connect"), ("Esc", "cancel")], cx))
+            }
             Modal::ConfirmDeleteWorkspace { name, .. } => card
                 .track_focus(&self.modal_focus)
                 .child(title(format!("Remove workspace “{name}”?")))

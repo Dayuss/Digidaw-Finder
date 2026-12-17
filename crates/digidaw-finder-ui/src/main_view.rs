@@ -449,12 +449,17 @@ impl MainView {
                     window.focus(&input.focus_handle(cx));
                     // Palet pencarian: setiap perubahan teks memulai pencarian baru (reducer
                     // mengabaikan teks yang sama, mis. saat hanya kursor yang bergerak).
-                    self.input_sub = (m == Modal::Search).then(|| {
-                        cx.observe(&input, |this, input, cx| {
+                    self.input_sub = match m {
+                        Modal::Search => Some(cx.observe(&input, |this, input, cx| {
                             let q = input.read(cx).text().to_string();
                             this.dispatch(Action::SearchQuery(q), cx);
-                        })
-                    });
+                        })),
+                        Modal::GoToFolder => Some(cx.observe(&input, |this, input, cx| {
+                            let q = input.read(cx).text().to_string();
+                            this.dispatch(Action::GoToQuery(q), cx);
+                        })),
+                        _ => None,
+                    };
                     self.input = Some(input);
                 }
             }
@@ -599,6 +604,49 @@ impl MainView {
                         Err(_) => Some("interrupted".into()),
                     };
                     let action = Action::EjectFinished { path, name, error };
+                    let _ = this.update(cx, |this, cx| this.dispatch(action, cx));
+                })
+                .detach();
+            }
+            Effect::CompleteGoTo {
+                generation,
+                text,
+                home,
+                cwd,
+            } => {
+                let rx = self
+                    .services
+                    .previews
+                    .run(move || digidaw_finder_core::suggest_goto(&text, &home, &cwd));
+                cx.spawn(async move |this, cx| {
+                    let items = rx.await.unwrap_or_default();
+                    let action = Action::GoToSuggestions { generation, items };
+                    let _ = this.update(cx, |this, cx| this.dispatch(action, cx));
+                })
+                .detach();
+            }
+            Effect::ResolveGoTo { text, home, cwd } => {
+                let rx = self.services.previews.run(move || {
+                    let path = digidaw_finder_core::resolve_goto(&text, &home, &cwd);
+                    digidaw_finder_core::check_goto(&path)
+                });
+                cx.spawn(async move |this, cx| {
+                    let result = rx.await.unwrap_or_else(|_| Err("interrupted".into()));
+                    let _ = this.update(cx, |this, cx| {
+                        this.dispatch(Action::GoToResolved(result), cx)
+                    });
+                })
+                .detach();
+            }
+            Effect::MountServer(addr) => {
+                let url = addr.url();
+                let rx = self
+                    .services
+                    .previews
+                    .run(move || digidaw_finder_platform::mount_server(&addr));
+                cx.spawn(async move |this, cx| {
+                    let result = rx.await.unwrap_or_else(|_| Err("interrupted".into()));
+                    let action = Action::ServerMounted { url, result };
                     let _ = this.update(cx, |this, cx| this.dispatch(action, cx));
                 })
                 .detach();
@@ -1029,6 +1077,8 @@ fn input_defaults(modal: &Modal) -> (String, &'static str, std::ops::Range<usize
         | Modal::NewWorkspace { suggested } => (suggested.clone(), "", 0..suggested.len()),
         Modal::NewCollection { suggested } => (suggested.clone(), "", 0..suggested.len()),
         Modal::AddBookmark { .. } => (String::new(), "https://example.com", 0..0),
+        Modal::ConnectServer => (String::new(), "smb://192.168.1.10/Public", 0..0),
+        Modal::GoToFolder => (String::new(), "~/Documents or /Volumes/Backup", 0..0),
         _ => (String::new(), "Search folders and files", 0..0),
     }
 }
@@ -1151,6 +1201,8 @@ impl Render for MainView {
             ToggleShelf => Action::ToggleShelf,
             PinToShelf => Action::PinToShelf(this.state.active_pane().dir().to_path_buf()),
             NewWorkspace => Action::BeginNewWorkspace,
+            ConnectToServer => Action::BeginConnectServer,
+            GoToFolder => Action::BeginGoToFolder,
             GoHome => Action::ShowHome,
             OpenTool1 => Action::OpenWithTool(0),
             OpenTool2 => Action::OpenWithTool(1),

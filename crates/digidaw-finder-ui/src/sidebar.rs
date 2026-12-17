@@ -13,7 +13,7 @@ use crate::main_view::MainView;
 use crate::theme::{Theme, metric, mono, size};
 use crate::widgets::tip;
 
-const SIDEBAR_WIDTH: f32 = 216.;
+const SIDEBAR_WIDTH: f32 = 224.;
 
 /// Data drag untuk mengurutkan ulang Favorites.
 #[derive(Clone)]
@@ -58,17 +58,17 @@ fn item(
         .rounded(px(metric::RADIUS_CONTROL))
         .cursor_pointer()
         .text_color(if selected {
-            theme.text
+            theme.selection_text
         } else {
             theme.text_secondary
         })
-        .when(selected, |d| d.bg(theme.selection))
+        .when(selected, |d| d.bg(theme.accent))
         .when(!selected, |d| d.hover(|s| s.bg(theme.hover)))
         .child(icon(
             glyph,
             metric::ICON,
             if selected {
-                theme.accent
+                theme.selection_text
             } else {
                 theme.text_muted
             },
@@ -90,6 +90,7 @@ impl MainView {
         id: impl Into<gpui::ElementId>,
         theme: &Theme,
         action: Action,
+        selected: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         div()
@@ -102,7 +103,15 @@ impl MainView {
             .invisible()
             .group_hover("side-item", |s| s.visible())
             .hover(|s| s.bg(theme.hover))
-            .child(icon(Icon::X, 11., theme.text_muted))
+            .child(icon(
+                Icon::X,
+                11.,
+                if selected {
+                    theme.selection_text
+                } else {
+                    theme.text_muted
+                },
+            ))
             .tooltip(tip("Remove from sidebar"))
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 cx.stop_propagation();
@@ -206,7 +215,13 @@ impl MainView {
                 Icon::Folder
             };
             let row = item(("fav", ix), glyph, label, selected, theme)
-                .child(self.remove_button(("fav-x", ix), theme, Action::SidebarRemove(ix), cx))
+                .child(self.remove_button(
+                    ("fav-x", ix),
+                    theme,
+                    Action::SidebarRemove(ix),
+                    selected,
+                    cx,
+                ))
                 .on_drag(drag, |d: &SidebarDrag, _, _, cx| cx.new(|_| d.clone()))
                 .drag_over::<SidebarDrag>(move |s, _, _, _| s.border_t_2().border_color(accent))
                 .on_drop(cx.listener(move |this, d: &SidebarDrag, window, cx| {
@@ -236,7 +251,15 @@ impl MainView {
                     .rounded(px(4.))
                     .cursor_pointer()
                     .hover(|s| s.bg(theme.hover))
-                    .child(icon(Icon::Eject, 12., theme.text_muted))
+                    .child(icon(
+                        Icon::Eject,
+                        12.,
+                        if selected {
+                            theme.selection_text
+                        } else {
+                            theme.text_muted
+                        },
+                    ))
                     .tooltip(tip(format!("Eject “{}”", vol.name)))
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         cx.stop_propagation();
@@ -244,6 +267,26 @@ impl MainView {
                     })),
             );
             locations.push(self.navigate_item(row, vol.path.clone(), cx));
+        }
+
+        // Network ------------------------------------------------------------------------------
+        let mut servers = Vec::new();
+        for (ix, srv) in config.servers.iter().enumerate() {
+            let url = srv.url.clone();
+            let row = item(("srv", ix), Icon::Drive, srv.name.clone(), false, theme)
+                .child(self.remove_button(
+                    ("srv-x", ix),
+                    theme,
+                    Action::RemoveServer(ix),
+                    false,
+                    cx,
+                ))
+                .tooltip(tip(url.clone()))
+                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    window.focus(&this.browser_focus);
+                    this.act(Action::ConnectServer(url.clone()), window, cx);
+                }));
+            servers.push(row);
         }
 
         // Workspaces ---------------------------------------------------------------------------
@@ -255,13 +298,14 @@ impl MainView {
                     div()
                         .font_family(mono)
                         .text_size(px(size::CAPTION))
-                        .text_color(theme.text_muted)
+                        .when(!selected, |d| d.text_color(theme.text_muted))
                         .child(ws.items.len().to_string()),
                 )
                 .child(self.remove_button(
                     ("ws-x", ix),
                     theme,
                     Action::BeginDeleteWorkspace(ix),
+                    selected,
                     cx,
                 ))
                 .drag_over::<ExternalPaths>({
@@ -307,7 +351,7 @@ impl MainView {
                 false,
                 theme,
             )
-            .child(self.remove_button(("layout-x", ix), theme, Action::DeleteLayout(ix), cx))
+            .child(self.remove_button(("layout-x", ix), theme, Action::DeleteLayout(ix), false, cx))
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 window.focus(&this.browser_focus);
                 this.act(Action::ApplyLayout(ix), window, cx);
@@ -328,8 +372,6 @@ impl MainView {
             .pt_2()
             .pb_3()
             .bg(theme.sidebar_bg)
-            .border_r_1()
-            .border_color(theme.border)
             .text_size(px(size::BODY))
             .child(self.tool_item(
                 "home",
@@ -355,6 +397,17 @@ impl MainView {
                 d.child(self.section("Locations", None, theme, cx))
                     .children(locations)
             })
+            .child(self.section(
+                "Network",
+                Some((
+                    "srv-add",
+                    "Connect to server (⇧⌘K)",
+                    Action::BeginConnectServer,
+                )),
+                theme,
+                cx,
+            ))
+            .children(servers)
             .child(self.section(
                 "Workspaces",
                 Some(("ws-add", "New workspace", Action::BeginNewWorkspace)),

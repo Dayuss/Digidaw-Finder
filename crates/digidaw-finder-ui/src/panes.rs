@@ -113,12 +113,11 @@ impl MainView {
             .items_center()
             .gap_1p5()
             .rounded(px(metric::RADIUS_CONTROL))
-            .border_1()
-            .border_color(theme.border)
+            .bg(theme.hover)
             .text_size(px(size::LABEL))
-            .text_color(theme.text_secondary)
+            .text_color(theme.text)
             .cursor_pointer()
-            .hover(|s| s.bg(theme.hover).border_color(theme.border_strong))
+            .hover(|s| s.bg(theme.border))
             .children(glyph.map(|g| icon(g, 13., theme.text_muted)))
             .child(label)
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
@@ -194,8 +193,6 @@ impl MainView {
             .gap_1()
             .px_2()
             .bg(theme.toolbar_bg)
-            .border_b_1()
-            .border_color(theme.border)
             .child(self.icon_button(
                 "back",
                 Icon::ChevronLeft,
@@ -316,16 +313,18 @@ impl MainView {
                     .id(("tab", tab))
                     .flex_1()
                     .min_w_0()
+                    .max_w(px(200.))
                     .h_full()
                     .px_2()
                     .flex()
                     .items_center()
                     .gap_1()
-                    .border_r_1()
-                    .border_color(theme.border)
+                    .rounded(px(metric::RADIUS_CONTROL))
                     .cursor_pointer()
-                    .hover(|s| s.bg(theme.hover))
-                    .when(tab == current, |d| d.bg(theme.bg).text_color(theme.text))
+                    .when(tab == current, |d| {
+                        d.bg(theme.accent).text_color(theme.selection_text)
+                    })
+                    .when(tab != current, |d| d.hover(|s| s.bg(theme.hover)))
                     .child(
                         div()
                             .flex_1()
@@ -345,7 +344,15 @@ impl MainView {
                             .justify_center()
                             .rounded(px(3.))
                             .hover(|s| s.bg(theme.hover))
-                            .child(icon(Icon::X, 10., theme.text_muted))
+                            .child(icon(
+                                Icon::X,
+                                10.,
+                                if tab == current {
+                                    theme.selection_text
+                                } else {
+                                    theme.text_muted
+                                },
+                            ))
                             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                                 cx.stop_propagation();
                                 this.act(Action::CloseTab { pane: pane_ix, tab }, window, cx);
@@ -357,12 +364,13 @@ impl MainView {
                     }))
             });
         div()
-            .h(px(28.))
+            .h(px(32.))
             .flex_none()
             .flex()
+            .gap_1()
+            .px_1p5()
+            .py_1()
             .bg(theme.toolbar_bg)
-            .border_b_1()
-            .border_color(theme.border)
             .text_size(px(size::LABEL))
             .text_color(theme.text_muted)
             .children(tabs)
@@ -400,7 +408,9 @@ impl MainView {
                         .cursor_pointer()
                         .hover(|s| s.bg(theme.hover))
                         .when(last, |d| {
-                            d.text_color(theme.text).font_weight(FontWeight::MEDIUM)
+                            d.bg(theme.hover)
+                                .text_color(theme.text)
+                                .font_weight(FontWeight::MEDIUM)
                         })
                         .when(!last, |d| d.text_color(theme.text_muted))
                         .child(label)
@@ -423,12 +433,13 @@ impl MainView {
             .px_2()
             .overflow_x_scroll()
             .text_size(px(size::LABEL))
-            .bg(theme.bg)
-            .border_b_1()
-            .border_color(theme.border)
-            // Panel aktif: garis amber 2px di atas path bar.
+            // Panel aktif: garis aksen 2px di atas path bar.
             .border_t_2()
-            .border_color(if active { theme.accent } else { theme.border })
+            .border_color(if active {
+                theme.accent
+            } else {
+                gpui::transparent_black()
+            })
             .children(segments)
             .child(div().flex_1())
             .children(self.render_git_badge(pane.dir(), theme, cx))
@@ -522,7 +533,7 @@ impl MainView {
             .flex()
             .flex_row()
             .px_1()
-            .bg(theme.bg)
+            .bg(theme.header_bg)
             .border_b_1()
             .border_color(theme.border)
             .text_size(px(size::CAPTION))

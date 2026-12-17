@@ -162,6 +162,10 @@ Kode selesai 2026-12-14. Centang = teruji otomatis; sisanya menunggu uji manual.
 - [ ] **Open With** — macOS daftar aplikasi + "Other…"; Windows dialog sistem. Peluncuran belum dicoba.
 - [ ] **Tag warna (macOS)** — menu klik kanan, titik di List & Icons. _(baca/tulis teruji; tampilan belum dicek)_
 
+- [x] **Connect to Server (SMB/AFP/NFS)** (2026-12-17) — ⇧⌘K / "+" di bagian Network sidebar; terima IP, nama host, `smb://`, `\\host\share`. Favorit (sidebar) dan 8 alamat terakhir tersimpan di config; kata sandi tidak pernah disimpan (macOS: dialog + Keychain via `osascript mount volume`; Windows: `WNetAddConnection2W`). _(parser, favorit, recent, tabel mount teruji; mount sungguhan ke server belum dicoba)_
+
+- [x] **Go to Folder (⇧⌘G / Ctrl+Shift+G)** (2026-12-17) — ketik `~/…`, path mutlak/relatif, `file://`, path dari terminal (`\ `); saran folder saat mengetik (↑/↓ pilih, Enter buka); file → buka folder induknya. _(resolusi, saran, dan alurnya teruji; tampilan dialog belum dilihat)_
+
 ## Desain
 
 - [x] **D1 Redesign UI (Hallmark · tema Console)** — token warna/font di `theme.rs` (graphite/paper), 52 ikon garis menggantikan emoji, nilai terukur dalam SF Mono, panel bergaris tipis, chip tombol keyboard; perbaikan kolom daftar file yang tidak sejajar. Lihat ADR 0008. _(diverifikasi lewat screenshot: semua halaman, mode terang, dua panel, Peek, Drop Shelf, modal rename/konfirmasi, pratinjau Markdown; hook QA `DIGIDAW_FINDER_VIEW`/`DIGIDAW_FINDER_DIR`/`DIGIDAW_FINDER_FILE` tidak menyimpan config)_

@@ -19,6 +19,11 @@ pub use macos::eject::eject_volume;
 pub use windows::eject::eject_volume;
 
 #[cfg(target_os = "macos")]
+pub use macos::network::mount_server;
+#[cfg(target_os = "windows")]
+pub use windows::network::mount_server;
+
+#[cfg(target_os = "macos")]
 pub use macos::input::{RENAME_ON_ENTER, SUPPORTS_DRAG_OUT, drag_keys, reduce_motion};
 #[cfg(target_os = "windows")]
 pub use windows::input::{RENAME_ON_ENTER, SUPPORTS_DRAG_OUT, drag_keys, reduce_motion};
