@@ -44,7 +44,16 @@ impl MainView {
         let node = menu.item.and_then(|ix| pane.nodes().get(ix));
         let Some(node) = node else {
             // Latar panel: aksi untuk folder panel.
-            let mut v = vec![
+            let mut v = Vec::new();
+            if digidaw_finder_core::is_trash_dir(&dir) {
+                v.push(with_icon(
+                    Icon::Trash,
+                    "Empty Trash…",
+                    Action::BeginEmptyTrash,
+                ));
+                v.push(Entry::Separator);
+            }
+            v.extend([
                 with_icon(Icon::Plus, "New Folder", Action::BeginNewFolder),
                 with_icon(
                     Icon::Sheet,
@@ -58,7 +67,7 @@ impl MainView {
                 item("New Tab", Action::NewTab),
                 item("Select All", Action::SelectAll),
                 Entry::Separator,
-            ];
+            ]);
             v.extend(self.tool_entries(true));
             v.extend([
                 item("Add to Sidebar", Action::SidebarAdd(dir.clone())),

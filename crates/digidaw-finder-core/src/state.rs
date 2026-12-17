@@ -27,6 +27,7 @@ use crate::search::{
 };
 use crate::sort::{SortKey, SortSpec};
 use crate::trash::Trash;
+use crate::trash::{Emptied, TrashStats, user_trash};
 use crate::undo::{Direction, UndoEntry, UndoRecord, UndoStack};
 use crate::volumes::Volume;
 use crate::workspace::{ItemStatus, Workspace};
@@ -99,6 +100,12 @@ pub enum Modal {
     },
     /// Go to Folder (⇧⌘G).
     GoToFolder,
+    /// Konfirmasi mengosongkan Trash (hapus permanen, tanpa undo).
+    ConfirmEmptyTrash {
+        dir: PathBuf,
+        count: usize,
+        bytes: u64,
+    },
     /// Connect to Server: alamat diketik, favorit dan terakhir dipilih dari daftar.
     ConnectServer,
     ConfirmCleanDevCaches {
@@ -576,6 +583,15 @@ pub enum Action {
     VolumesChanged(Vec<Volume>),
     /// Lepas (eject) volume di `path`.
     EjectVolume(PathBuf),
+    /// Buka Trash pengguna di panel aktif.
+    ShowTrash,
+    /// Minta konfirmasi untuk mengosongkan Trash.
+    BeginEmptyTrash,
+    TrashStatsLoaded {
+        dir: PathBuf,
+        result: std::result::Result<TrashStats, String>,
+    },
+    TrashEmptied(std::result::Result<Emptied, String>),
     /// Buka dialog Go to Folder.
     BeginGoToFolder,
     /// Teks Go to Folder berubah: minta saran folder.
@@ -825,6 +841,10 @@ pub enum Effect {
         path: PathBuf,
         name: String,
     },
+    /// Hitung isi Trash untuk dialog konfirmasi (thread latar).
+    TrashStats(PathBuf),
+    /// Hapus permanen isi Trash (thread latar); hasilnya `Action::TrashEmptied`.
+    EmptyTrash(PathBuf),
     /// Cari saran folder untuk teks Go to Folder (thread latar).
     CompleteGoTo {
         generation: u64,
@@ -1266,6 +1286,8 @@ impl AppState {
                 | A::EjectFinished { .. }
                 | A::ServerMounted { .. }
                 | A::GoToQuery(_)
+                | A::TrashStatsLoaded { .. }
+                | A::TrashEmptied(_)
                 | A::GoToSuggestions { .. }
                 | A::GoToResolved(_)
                 | A::ToggleServerFavorite(_)
@@ -2136,6 +2158,57 @@ impl AppState {
                 });
                 fx
             }
+            A::ShowTrash => {
+                let dir = user_trash(&self.home);
+                self.update(A::NavigateActive(dir))
+            }
+            A::BeginEmptyTrash => vec![Effect::TrashStats(user_trash(&self.home))],
+            A::TrashStatsLoaded { dir, result } => match result {
+                Err(e) => {
+                    let msg = format!(
+                        "Could not read the Trash: {e}. Digidaw Finder may need Full Disk Access."
+                    );
+                    vec![self.notice(NoticeKind::Error, msg)]
+                }
+                Ok(s) if s.count == 0 => vec![self.notice(NoticeKind::Info, "The Trash is empty")],
+                Ok(s) => {
+                    if self.modal.is_none() {
+                        self.modal = Some(Modal::ConfirmEmptyTrash {
+                            dir,
+                            count: s.count,
+                            bytes: s.bytes,
+                        });
+                    }
+                    Vec::new()
+                }
+            },
+            A::TrashEmptied(result) => {
+                let mut fx = match result {
+                    Err(e) => vec![
+                        self.notice(NoticeKind::Error, format!("Could not empty the Trash: {e}")),
+                    ],
+                    Ok(done) if done.failed.is_empty() => {
+                        let msg = format!("Emptied the Trash ({} items)", done.count);
+                        vec![self.notice(NoticeKind::Info, msg)]
+                    }
+                    Ok(done) => {
+                        let msg = format!(
+                            "Emptied {} items, but {} could not be deleted (first: {})",
+                            done.count,
+                            done.failed.len(),
+                            done.failed[0]
+                        );
+                        vec![self.notice(NoticeKind::Error, msg)]
+                    }
+                };
+                let trash = user_trash(&self.home);
+                for pane in 0..self.panes.len() {
+                    if self.panes[pane].dir().starts_with(&trash) {
+                        fx.push(self.reload(pane));
+                    }
+                }
+                fx
+            }
             A::BeginGoToFolder => {
                 self.goto = GoToState::default();
                 self.modal = Some(Modal::GoToFolder);
@@ -2580,6 +2653,13 @@ impl AppState {
                 vec![
                     Effect::SaveConfig,
                     self.notice(NoticeKind::Info, format!("Saved layout “{name}”")),
+                ]
+            }
+            Modal::ConfirmEmptyTrash { dir, .. } => {
+                self.modal = None;
+                vec![
+                    self.notice(NoticeKind::Info, "Emptying the Trash…"),
+                    Effect::EmptyTrash(dir),
                 ]
             }
             Modal::GoToFolder => {
@@ -4122,6 +4202,70 @@ mod tests {
         assert_eq!(s.goto.selected, Some(1), "stops at the end");
         s.update(Action::CommitModal("/v".into()));
         assert_eq!(s.active_pane().dir(), Path::new("/vol"));
+    }
+
+    #[test]
+    fn empty_trash_needs_confirmation_and_reports() {
+        let (mut s, _) = AppState::new(config(), Path::new("/h"));
+        let trash = PathBuf::from("/h/.Trash");
+        let fx = s.update(Action::BeginEmptyTrash);
+        assert!(matches!(fx.as_slice(), [Effect::TrashStats(d)] if *d == trash));
+        // Kosong: hanya notice, tanpa dialog.
+        s.update(Action::TrashStatsLoaded {
+            dir: trash.clone(),
+            result: Ok(TrashStats::default()),
+        });
+        assert!(s.modal.is_none());
+        // Ada isi: dialog konfirmasi; membatalkan tidak menghapus apa pun.
+        s.update(Action::TrashStatsLoaded {
+            dir: trash.clone(),
+            result: Ok(TrashStats {
+                count: 3,
+                bytes: 500,
+            }),
+        });
+        assert!(matches!(
+            s.modal,
+            Some(Modal::ConfirmEmptyTrash { count: 3, .. })
+        ));
+        assert!(
+            !s.update(Action::CloseModal)
+                .iter()
+                .any(|e| matches!(e, Effect::EmptyTrash(_)))
+        );
+        // Konfirmasi: baru efek penghapusan keluar, dan panel yang membuka Trash dimuat ulang.
+        s.update(Action::TrashStatsLoaded {
+            dir: trash.clone(),
+            result: Ok(TrashStats {
+                count: 3,
+                bytes: 500,
+            }),
+        });
+        let fx = s.update(Action::CommitModal(String::new()));
+        assert!(
+            fx.iter()
+                .any(|e| matches!(e, Effect::EmptyTrash(d) if *d == trash))
+        );
+        s.update(Action::ShowTrash);
+        assert_eq!(s.active_pane().dir(), trash);
+        let fx = s.update(Action::TrashEmptied(Ok(Emptied {
+            count: 3,
+            bytes: 500,
+            failed: vec![],
+        })));
+        assert!(
+            fx.iter().any(|e| matches!(e, Effect::Scan { .. })),
+            "Trash pane reloads"
+        );
+        // Gagal sebagian: dilaporkan sebagai error.
+        s.update(Action::TrashEmptied(Ok(Emptied {
+            count: 1,
+            bytes: 1,
+            failed: vec!["x: locked".into()],
+        })));
+        assert!(
+            matches!(s.notices.last(), Some(n) if n.kind == NoticeKind::Error && n.text.contains("locked"))
+        );
     }
 
     #[test]

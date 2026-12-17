@@ -378,6 +378,21 @@ impl MainView {
                     "Only the workspace and its links are removed. Your files are not touched.",
                 ))
                 .child(confirm_row("Remove", cx)),
+            Modal::ConfirmEmptyTrash { count, bytes, .. } => card
+                .track_focus(&self.modal_focus)
+                .child(title(format!(
+                    "Permanently delete {} ({})?",
+                    if *count == 1 {
+                        "1 item".to_string()
+                    } else {
+                        format!("{count} items")
+                    },
+                    format::size(*bytes)
+                )))
+                .child(hint(
+                    "Everything in the Trash is removed from this Mac for good. This cannot be undone, and ⌘Z will not bring it back.",
+                ))
+                .child(confirm_row("Empty Trash", cx)),
             Modal::ConfirmCleanDevCaches { count, bytes } => card
                 .track_focus(&self.modal_focus)
                 .child(title(format!(

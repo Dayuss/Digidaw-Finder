@@ -608,6 +608,38 @@ impl MainView {
                 })
                 .detach();
             }
+            Effect::TrashStats(dir) => {
+                let job = dir.clone();
+                let rx = self
+                    .services
+                    .scanner
+                    .run(move || digidaw_finder_core::trash_stats(&job));
+                cx.spawn(async move |this, cx| {
+                    let result = match rx.await {
+                        Ok(r) => r.map_err(|e| e.to_string()),
+                        Err(_) => Err("interrupted".into()),
+                    };
+                    let action = Action::TrashStatsLoaded { dir, result };
+                    let _ = this.update(cx, |this, cx| this.dispatch(action, cx));
+                })
+                .detach();
+            }
+            Effect::EmptyTrash(dir) => {
+                let rx = self
+                    .services
+                    .scanner
+                    .run(move || digidaw_finder_core::empty_trash(&dir));
+                cx.spawn(async move |this, cx| {
+                    let result = match rx.await {
+                        Ok(r) => r.map_err(|e| e.to_string()),
+                        Err(_) => Err("interrupted".into()),
+                    };
+                    let _ = this.update(cx, |this, cx| {
+                        this.dispatch(Action::TrashEmptied(result), cx)
+                    });
+                })
+                .detach();
+            }
             Effect::CompleteGoTo {
                 generation,
                 text,
@@ -1205,6 +1237,7 @@ impl Render for MainView {
             NewWorkspace => Action::BeginNewWorkspace,
             ConnectToServer => Action::BeginConnectServer,
             GoToFolder => Action::BeginGoToFolder,
+            EmptyTrash => Action::BeginEmptyTrash,
             GoHome => Action::ShowHome,
             OpenTool1 => Action::OpenWithTool(0),
             OpenTool2 => Action::OpenWithTool(1),

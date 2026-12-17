@@ -153,7 +153,9 @@ input (keymap/menu/click)
 ## 5. Invariant yang tidak boleh dilanggar
 
 1. **Tidak pernah menimpa file.** Konflik nama → "Keep Both" (`unique_child`).
-2. **Tidak pernah menghapus permanen.** Lewat Trash/Recycle Bin, harus bisa di-undo.
+2. **Tidak pernah menghapus permanen.** Lewat Trash/Recycle Bin, harus bisa di-undo. Satu-satunya
+   pengecualian: **Empty Trash** (ADR 0014), hanya isi folder Trash (`is_trash_dir`), selalu lewat
+   dialog konfirmasi, dan dilabeli tidak bisa di-undo.
 3. **Satu operasi logis = satu `UndoRecord`.** Batch (rename massal, sync, import) harus
    bisa dibatalkan sebagai satu langkah.
 4. **Move lintas volume** = copy lalu trash sumber; kegagalan parsial dibersihkan.
@@ -318,7 +320,7 @@ dokumentasi diperbarui, dan tidak ada klaim platform yang belum diverifikasi.
 - Jangan membaca file besar atau menjalankan proses berat di UI thread.
 - Jangan memakai `unwrap`/`expect` di produksi.
 - Jangan menganggap `std::fs::rename` Windows tidak menimpa.
-- Jangan menghapus file pengguna permanen.
+- Jangan menghapus file pengguna permanen (kecuali Empty Trash, ADR 0014).
 - Jangan menyalin path/config macOS ke Windows tanpa padanan.
 - Jangan mengklaim fitur Windows selesai hanya karena compile.
 

@@ -426,6 +426,18 @@ impl MainView {
                 cx,
             ))
             .children(layouts)
+            .when(digidaw_finder_platform::SUPPORTS_TRASH_FOLDER, |d| {
+                let trash = digidaw_finder_core::user_trash(&self.state.home);
+                let selected = in_browser && active_dir.starts_with(&trash);
+                d.child(
+                    item("trash", Icon::Trash, "Trash", selected, theme).on_click(cx.listener(
+                        |this, _: &ClickEvent, window, cx| {
+                            window.focus(&this.browser_focus);
+                            this.act(Action::ShowTrash, window, cx);
+                        },
+                    )),
+                )
+            })
             .child(self.section("Clean up", None, theme, cx))
             .child(self.tool_item(
                 "tool-dl",

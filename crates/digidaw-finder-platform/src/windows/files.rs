@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 
 pub const SUPPORTS_APP_LIST: bool = false;
 pub const SUPPORTS_TAGS: bool = false;
+/// Recycle Bin bukan folder biasa; belum bisa dibuka di panel.
+pub const SUPPORTS_TRASH_FOLDER: bool = false;
 
 pub fn apps_for(_path: &Path) -> Vec<PathBuf> {
     Vec::new()

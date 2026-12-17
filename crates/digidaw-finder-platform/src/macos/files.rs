@@ -10,6 +10,8 @@ use objc2_foundation::{NSArray, NSDictionary, NSString, NSURL, NSURLTagNamesKey}
 /// Daftar aplikasi ditampilkan sendiri (bukan dialog sistem).
 pub const SUPPORTS_APP_LIST: bool = true;
 pub const SUPPORTS_TAGS: bool = true;
+/// Trash pengguna berupa folder biasa (`~/.Trash`) yang bisa dibuka di panel.
+pub const SUPPORTS_TRASH_FOLDER: bool = true;
 
 /// Aplikasi yang bisa membuka `path`; yang bawaan di urutan pertama.
 pub fn apps_for(path: &Path) -> Vec<PathBuf> {

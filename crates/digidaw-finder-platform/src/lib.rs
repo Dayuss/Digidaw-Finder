@@ -68,9 +68,11 @@ pub use windows::trash::WindowsTrash as SystemTrash;
 
 #[cfg(target_os = "macos")]
 pub use macos::files::{
-    SUPPORTS_APP_LIST, SUPPORTS_TAGS, app_icon, apps_for, open_with_command, read_tags, write_tags,
+    SUPPORTS_APP_LIST, SUPPORTS_TAGS, SUPPORTS_TRASH_FOLDER, app_icon, apps_for, open_with_command,
+    read_tags, write_tags,
 };
 #[cfg(target_os = "windows")]
 pub use windows::files::{
-    SUPPORTS_APP_LIST, SUPPORTS_TAGS, app_icon, apps_for, open_with_command, read_tags, write_tags,
+    SUPPORTS_APP_LIST, SUPPORTS_TAGS, SUPPORTS_TRASH_FOLDER, app_icon, apps_for, open_with_command,
+    read_tags, write_tags,
 };

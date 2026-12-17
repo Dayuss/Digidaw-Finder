@@ -166,6 +166,8 @@ Kode selesai 2026-12-14. Centang = teruji otomatis; sisanya menunggu uji manual.
 
 - [x] **Go to Folder (⇧⌘G / Ctrl+Shift+G)** (2026-12-17) — ketik `~/…`, path mutlak/relatif, `file://`, path dari terminal (`\ `); saran folder saat mengetik (↑/↓ pilih, Enter buka); file → buka folder induknya. _(resolusi, saran, dan alurnya teruji; tampilan dialog belum dilihat)_
 
+- [x] **Trash (macOS)** (2026-12-17) — item "Trash" di sidebar membuka `~/.Trash` di panel; **Empty Trash** (⇧⌘⌫ atau klik kanan di latar Trash) lewat dialog konfirmasi berisi jumlah dan ukuran. Hanya folder bernama `.Trash`/di `.Trashes` yang bisa dikosongkan. _(teruji; butuh Full Disk Access untuk membaca `~/.Trash`; Put Back, Delete Immediately per item, Trash per volume, dan Windows belum)_
+
 ## Desain
 
 - [x] **D1 Redesign UI (Hallmark · tema Console)** — token warna/font di `theme.rs` (graphite/paper), 52 ikon garis menggantikan emoji, nilai terukur dalam SF Mono, panel bergaris tipis, chip tombol keyboard; perbaikan kolom daftar file yang tidak sejajar. Lihat ADR 0008. _(diverifikasi lewat screenshot: semua halaman, mode terang, dua panel, Peek, Drop Shelf, modal rename/konfirmasi, pratinjau Markdown; hook QA `DIGIDAW_FINDER_VIEW`/`DIGIDAW_FINDER_DIR`/`DIGIDAW_FINDER_FILE` tidak menyimpan config)_

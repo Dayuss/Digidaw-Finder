@@ -71,7 +71,9 @@ pub use state::{
     Action, AppState, BatchRenameState, CompareState, ContextMenu, DropMode, Effect, FileClipboard,
     FileOp, GoToState, Modal, Notice, NoticeKind, OpResult, TabSet, View, execute, is_markdown,
 };
-pub use trash::{DirTrash, Trash};
+pub use trash::{
+    DirTrash, Emptied, Trash, TrashStats, empty_trash, is_trash_dir, trash_stats, user_trash,
+};
 pub use undo::Step;
 pub use undo::{Direction, UndoEntry, UndoRecord, UndoStack, revert};
 pub use volumes::{Volume, icloud_drive, list_volumes};
